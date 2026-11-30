@@ -318,6 +318,17 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 findItem(R.id.menu_restore_file).isVisible = currentMedium.path.startsWith(recycleBinPath)
                 findItem(R.id.menu_create_shortcut).isVisible = true
                 findItem(R.id.menu_change_orientation).isVisible = rotationDegrees == 0 && visibleBottomActions and BOTTOM_ACTION_CHANGE_ORIENTATION == 0
+                val isMotionPhoto = getCurrentPhotoFragment()?.isMotionPhoto == true
+                findItem(R.id.menu_motion).apply {
+                    isVisible = isMotionPhoto
+                    if (isMotionPhoto) {
+                        val isMotionOn = config.motionPhotoAutoplay
+                        val iconId = if (isMotionOn) R.drawable.ic_motion_photo_on_vector else R.drawable.ic_motion_photo_off_vector
+                        icon = resources.getColoredDrawableWithColor(iconId, Color.WHITE)
+                        title = getString(if (isMotionOn) R.string.motion_on else R.string.motion_off)
+                    }
+                }
+
                 findItem(R.id.menu_rotate).setShowAsAction(
                     if (rotationDegrees != 0) {
                         MenuItem.SHOW_AS_ACTION_ALWAYS
@@ -347,6 +358,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             }
 
             when (menuItem.itemId) {
+                R.id.menu_motion -> toggleMotion()
                 R.id.menu_set_as -> setAs(getCurrentPath())
                 R.id.menu_slideshow -> initSlideshow()
                 R.id.menu_copy_to -> checkMediaManagementAndCopy(true)
@@ -902,6 +914,12 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     }
 
     private fun getCurrentPhotoFragment() = getCurrentFragment() as? PhotoFragment
+
+    private fun toggleMotion() {
+        config.motionPhotoAutoplay = !config.motionPhotoAutoplay
+        getCurrentPhotoFragment()?.motionSettingChanged()
+        refreshMenuItems()
+    }
 
     private fun getPortraitPath() = intent.getStringExtra(PORTRAIT_PATH) ?: ""
 

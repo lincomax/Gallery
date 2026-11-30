@@ -4,6 +4,12 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="AppCompatResource">
     <item
+        android:id="@+id/menu_motion"
+        android:icon="@drawable/ic_motion_photo_on_vector"
+        android:title="@string/motion"
+        android:visible="false"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/menu_save_as"
         android:icon="@drawable/ic_check_vector"
         android:title="@string/save_as"
