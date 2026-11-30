@@ -44,9 +44,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ inputs.notes }}
         run: |
+          [ -n "$NOTES" ] || NOTES="Fossify Gallery $UPSTREAM with this fork's changes."
           APK="gallery-v$VERSION-fork.apk"
           cp app/build/outputs/apk/foss/release/*.apk "$APK"
           gh release create "v$VERSION" "$APK" \
             --target "${{ github.sha }}" \
             --title "Gallery $VERSION" \
-            --notes "${NOTES:-Fossify Gallery $UPSTREAM with this fork's changes.}"
+            --notes "$NOTES"
