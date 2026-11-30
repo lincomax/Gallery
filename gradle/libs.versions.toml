@@ -31,6 +31,7 @@ gestureviews = "e706487a14"
 androidsvgAar = "1.4"
 androidphotofilters = "f2f3b444ea"
 sanselan = "0.97-incubator"
+ngaTiff = "3.0.1"
 media3Exoplayer = "1.10.1"
 okhttp = "5.3.2"
 okio = "3.17.0"
@@ -70,6 +71,7 @@ androidphotofilters = { module = "com.github.naveensingh:androidphotofilters", v
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 sanselan = { module = "org.apache.sanselan:sanselan", version.ref = "sanselan" }
+nga-tiff = { module = "mil.nga:tiff", version.ref = "ngaTiff" }
 apng = { module = "com.github.penfeizhou.android.animation:apng", version.ref = "animationAndroid" }
 awebp = { module = "com.github.penfeizhou.android.animation:awebp", version.ref = "animationAndroid" }
 avif = { module = "com.github.penfeizhou.android.animation:avif", version.ref = "animationAndroid" }

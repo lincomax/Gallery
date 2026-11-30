@@ -21,3 +21,6 @@ native <methods>;
 
 # Reprint
 -keep class com.github.ajalt.reprint.module.** { *; }
+
+# TIFF decoder
+-keep class mil.nga.tiff.** { *; }
