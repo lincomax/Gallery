@@ -26,10 +26,15 @@
         android:title="@string/share"
         app:showAsAction="always" />
     <item
+        android:id="@+id/menu_rename"
+        android:icon="@drawable/ic_rename_vector"
+        android:title="@string/rename"
+        app:showAsAction="ifRoom" />
+    <item
         android:id="@+id/menu_rotate"
         android:icon="@drawable/ic_rotate_right_vector"
         android:title="@string/rotate"
-        app:showAsAction="ifRoom">
+        app:showAsAction="never">
         <menu>
             <item
                 android:id="@+id/menu_rotate_right"
@@ -46,22 +51,17 @@
         android:id="@+id/menu_properties"
         android:icon="@drawable/ic_info_vector"
         android:title="@string/properties"
-        app:showAsAction="ifRoom" />
-    <item
-        android:id="@+id/menu_rename"
-        android:icon="@drawable/ic_rename_vector"
-        android:title="@string/rename"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/menu_hide"
         android:icon="@drawable/ic_hide_vector"
         android:title="@string/hide"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/menu_unhide"
         android:icon="@drawable/ic_unhide_vector"
         android:title="@string/unhide"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/menu_copy_to_clipboard"
         android:showAsAction="never"
