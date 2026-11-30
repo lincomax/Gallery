@@ -1,6 +1,10 @@
 name: Build APK
 on:
   workflow_dispatch:
+    inputs:
+      notes:
+        description: Release notes
+        required: false
 permissions:
   contents: write
 jobs:
@@ -18,20 +22,31 @@ jobs:
         run: |
           if [ -z "$SIGNING_KEYSTORE" ]; then echo "SIGNING_KEYSTORE secret missing"; exit 1; fi
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/app.keystore"
+      - name: Pick version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          UPSTREAM=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
+          LAST=$(gh api "repos/${{ github.repository }}/releases" --paginate --jq '.[].tag_name' | sed -nE 's/^v?[0-9]+\.[0-9]+\.[0-9]+\.([0-9]+)$/\1/p' | sort -n | tail -1)
+          FORK=$(( ${LAST:-0} + 1 ))
+          echo "UPSTREAM=$UPSTREAM" >> "$GITHUB_ENV"
+          echo "FORK_VERSION=$FORK" >> "$GITHUB_ENV"
+          echo "VERSION=$UPSTREAM.$FORK" >> "$GITHUB_ENV"
       - name: Build release APK
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/app.keystore
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SIGNING_KEY_ALIAS: gallery-rename
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: chmod +x gradlew && ./gradlew assembleFossRelease
+        run: chmod +x gradlew && ./gradlew assembleFossRelease -PFORK_VERSION="$FORK_VERSION"
       - name: Publish to Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
         run: |
-          VERSION=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
-          TAG="v$VERSION-${{ github.run_number }}"
-          gh release create "$TAG" app/build/outputs/apk/foss/release/*.apk \
+          APK="gallery-v$VERSION-fork.apk"
+          cp app/build/outputs/apk/foss/release/*.apk "$APK"
+          gh release create "v$VERSION" "$APK" \
             --target "${{ github.sha }}" \
-            --title "Gallery $VERSION (build ${{ github.run_number }})" \
-            --notes "Custom build of Fossify Gallery $VERSION"
+            --title "Gallery $VERSION" \
+            --notes "${NOTES:-Fossify Gallery $UPSTREAM with this fork's changes.}"

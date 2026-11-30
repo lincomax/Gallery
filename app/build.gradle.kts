@@ -24,6 +24,8 @@ fun hasSigningVars(): Boolean {
 }
 
 val baseVersionCode = project.property("VERSION_CODE").toString().toInt()
+// fork releases add their own number to the upstream version, 1.14.3 -> 1.14.3.1, 1.14.3.2...
+val forkVersion = providers.gradleProperty("FORK_VERSION").map(String::toInt).getOrElse(0)
 val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
 val abiSplits = providers.gradleProperty("ABI_SPLITS").map(String::toBoolean).getOrElse(false)
 
@@ -38,8 +40,8 @@ android {
         applicationId = project.property("APP_ID").toString()
         minSdk = project.libs.versions.app.build.minimumSDK.get().toInt()
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
-        versionName = project.property("VERSION_NAME").toString()
-        versionCode = baseVersionCode
+        versionName = "${project.property("VERSION_NAME")}.$forkVersion"
+        versionCode = baseVersionCode * 1000 + forkVersion
     }
 
     signingConfigs {
@@ -72,7 +74,7 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            applicationIdSuffix = ".rename"
+            applicationIdSuffix = ".fork"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
