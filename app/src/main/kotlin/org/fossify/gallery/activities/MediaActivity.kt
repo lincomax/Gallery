@@ -86,6 +86,7 @@ import org.fossify.gallery.extensions.showRecycleBinEmptyingDialog
 import org.fossify.gallery.extensions.showRestoreConfirmationDialog
 import org.fossify.gallery.extensions.tryDeleteFileDirItem
 import org.fossify.gallery.extensions.updateWidgets
+import org.fossify.gallery.extensions.isGalleryMediaFile
 import org.fossify.gallery.helpers.DIRECTORY
 import org.fossify.gallery.helpers.GET_ANY_INTENT
 import org.fossify.gallery.helpers.GET_IMAGE_INTENT
@@ -1036,7 +1037,7 @@ class MediaActivity : SimpleActivity(), MediaOperationsListener {
 
     override fun tryDeleteFiles(fileDirItems: ArrayList<FileDirItem>, skipRecycleBin: Boolean) {
         val filtered = fileDirItems
-            .filter { !getIsPathDirectory(it.path) && it.path.isMediaFile() } as ArrayList
+            .filter { !getIsPathDirectory(it.path) && it.path.isGalleryMediaFile() } as ArrayList
         if (filtered.isEmpty()) {
             return
         }

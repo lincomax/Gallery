@@ -54,6 +54,7 @@ import org.fossify.gallery.extensions.setAs
 import org.fossify.gallery.extensions.sharePath
 import org.fossify.gallery.extensions.showFileOnMap
 import org.fossify.gallery.extensions.showSystemUI
+import org.fossify.gallery.extensions.isGalleryImage
 import org.fossify.gallery.fragments.PhotoFragment
 import org.fossify.gallery.fragments.VideoFragment
 import org.fossify.gallery.fragments.ViewPagerFragment
@@ -345,7 +346,7 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
 
     private fun isFileTypeVisible(path: String): Boolean {
         val filter = config.filterMedia
-        return !(path.isImageFast() && filter and TYPE_IMAGES == 0 ||
+        return !(path.isGalleryImage() && filter and TYPE_IMAGES == 0 ||
             path.isVideoFast() && filter and TYPE_VIDEOS == 0 ||
             path.isGif() && filter and TYPE_GIFS == 0 ||
             path.isRawFast() && filter and TYPE_RAWS == 0 ||

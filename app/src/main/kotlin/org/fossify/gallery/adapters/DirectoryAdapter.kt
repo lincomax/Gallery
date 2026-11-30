@@ -86,6 +86,8 @@ import org.fossify.gallery.extensions.mediaDB
 import org.fossify.gallery.extensions.removeNoMedia
 import org.fossify.gallery.extensions.showRecycleBinEmptyingDialog
 import org.fossify.gallery.extensions.tryCopyMoveFilesTo
+import org.fossify.gallery.extensions.isGalleryImage
+import org.fossify.gallery.extensions.isGalleryMediaFile
 import org.fossify.gallery.helpers.DIRECTORY
 import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_BRACKETS
 import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_LINE
@@ -593,8 +595,8 @@ class DirectoryAdapter(
             val filter = config.filterMedia
             File(it).listFiles()?.filter {
                 !File(it.absolutePath).isDirectory &&
-                    it.absolutePath.isMediaFile() && (showHidden || !it.name.startsWith('.')) &&
-                    ((it.isImageFast() && filter and TYPE_IMAGES != 0) ||
+                    it.absolutePath.isGalleryMediaFile() && (showHidden || !it.name.startsWith('.')) &&
+                    ((it.isGalleryImage() && filter and TYPE_IMAGES != 0) ||
                         (it.isVideoFast() && filter and TYPE_VIDEOS != 0) ||
                         (it.isGif() && filter and TYPE_GIFS != 0) ||
                         (it.isRawFast() && filter and TYPE_RAWS != 0) ||
