@@ -21,9 +21,9 @@ jobs:
       - name: Build release APK
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/app.keystore
-          SIGNING_STORE_PASSWORD: android
-          SIGNING_KEY_ALIAS: androiddebugkey
-          SIGNING_KEY_PASSWORD: android
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          SIGNING_KEY_ALIAS: gallery-rename
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: chmod +x gradlew && ./gradlew assembleFossRelease
       - name: Publish to Releases
         env:
