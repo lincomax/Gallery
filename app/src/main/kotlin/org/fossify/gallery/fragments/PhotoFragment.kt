@@ -14,6 +14,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.Looper
+import android.view.ViewConfiguration
 import android.util.DisplayMetrics
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -97,6 +99,14 @@ import org.fossify.gallery.models.Medium
 import org.fossify.gallery.svg.SvgSoftwareLayerSetter
 import pl.droidsonroids.gif.InputSource
 import java.io.File
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.ExoPlayer
+import org.fossify.gallery.helpers.MotionPhotoHelper
 import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.abs
@@ -106,6 +116,7 @@ class PhotoFragment : ViewPagerFragment() {
     private val DEFAULT_DOUBLE_TAP_ZOOM = 2f
     private val ZOOMABLE_VIEW_LOAD_DELAY = 100L
     private val SAME_ASPECT_RATIO_THRESHOLD = 0.01
+    private val MOTION_AUTOPLAY_DELAY = 400L
 
     // devices with good displays, but the rest of the hardware not good enough for them
     private val WEIRD_DEVICES = arrayListOf(
@@ -129,6 +140,18 @@ class PhotoFragment : ViewPagerFragment() {
     private var mCurrentGestureViewZoom = 1f
     private var mInitialZoom = 1f
     private var mHasInitialZoom = false
+    var isMotionPhoto = false
+        private set
+    private var mMotionPlayer: ExoPlayer? = null
+    private var mIsMotionHold = false
+    private var mMotionHoldX = 0f
+    private var mMotionHoldY = 0f
+    private val mMotionHandler = Handler(Looper.getMainLooper())
+    private val mMotionAutoplayRunnable = Runnable { startMotion() }
+    private val mMotionHoldRunnable = Runnable {
+        mIsMotionHold = true
+        startMotion()
+    }
 
     private var mStoredShowExtendedDetails = false
     private var mStoredHideExtendedDetails = false
@@ -183,6 +206,7 @@ class PhotoFragment : ViewPagerFragment() {
 
             setupGesturesViewStateListener()
             gesturesView.setOnTouchListener { v, event ->
+                handleMotionTouch(event)
                 val allowDownGesture = context.config.allowDownGesture
                 if (allowDownGesture && abs(mCurrentGestureViewZoom - mInitialZoom) < MAX_ZOOM_EQUALITY_TOLERANCE) {
                     handleEvent(event)
@@ -191,6 +215,7 @@ class PhotoFragment : ViewPagerFragment() {
             }
 
             subsamplingView.setOnTouchListener { v, event ->
+                handleMotionTouch(event)
                 if (subsamplingView.isZoomedOut() && context.config.allowDownGesture) handleEvent(event)
                 false
             }
@@ -249,6 +274,7 @@ class PhotoFragment : ViewPagerFragment() {
         }
         loadImage()
         initExtendedDetails()
+        checkIfMotionPhoto()
         mWasInit = true
         updateInstantSwitchWidths()
 
@@ -262,6 +288,7 @@ class PhotoFragment : ViewPagerFragment() {
 
     override fun onPause() {
         super.onPause()
+        cancelMotion()
         activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         storeStateVariables()
     }
@@ -304,10 +331,12 @@ class PhotoFragment : ViewPagerFragment() {
 
         reapplyColorModeIfNeeded()
         storeStateVariables()
+        scheduleMotionAutoplay()
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
+        cancelMotion()
         if (activity?.isDestroyed == false) {
             binding.subsamplingView.recycle()
 
@@ -353,6 +382,12 @@ class PhotoFragment : ViewPagerFragment() {
     override fun setMenuVisibility(menuVisible: Boolean) {
         super.setMenuVisibility(menuVisible)
         mIsFragmentVisible = menuVisible
+        if (menuVisible) {
+            scheduleMotionAutoplay()
+        } else {
+            cancelMotion()
+        }
+
         if (mWasInit) {
             val isNotAnimatedContent =
                 !mMedium.isGIF() && !mMedium.isApng() && !mMedium.isAvif() && !mMedium.isWebP()
@@ -848,6 +883,189 @@ class PhotoFragment : ViewPagerFragment() {
             binding.panoramaOutline.beVisibleIf(mIsPanorama)
             if (mIsFullscreen) {
                 binding.panoramaOutline.alpha = 0f
+            }
+        }
+    }
+
+    private fun checkIfMotionPhoto() {
+        val path = mMedium.path
+        if (!mMedium.isImage() || !MotionPhotoHelper.isPossibleMotionPhoto(path)) {
+            return
+        }
+
+        ensureBackgroundThread {
+            val isMotion = MotionPhotoHelper.getVideoOffset(path) > 0L
+            activity?.runOnUiThread {
+                if (isMotion && isAdded && view != null) {
+                    isMotionPhoto = true
+                    if (mIsFragmentVisible) {
+                        (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
+                        scheduleMotionAutoplay()
+                    }
+                }
+            }
+        }
+    }
+
+    /** Called when the Motion on/off toggle changes. */
+    fun motionSettingChanged() {
+        if (!isMotionPhoto) {
+            return
+        }
+
+        if (context?.config?.motionPhotoAutoplay == true) {
+            scheduleMotionAutoplay(0L)
+        } else {
+            cancelMotion()
+        }
+    }
+
+    // like Google Photos, show the still for a moment, then play the clip on a loop
+    private fun scheduleMotionAutoplay(delay: Long = MOTION_AUTOPLAY_DELAY) {
+        mMotionHandler.removeCallbacks(mMotionAutoplayRunnable)
+        if (isMotionPhoto && mIsFragmentVisible && mMotionPlayer == null && context?.config?.motionPhotoAutoplay == true) {
+            mMotionHandler.postDelayed(mMotionAutoplayRunnable, delay)
+        }
+    }
+
+    // with Motion off, touching and holding the photo plays the clip until the finger is lifted
+    private fun handleMotionTouch(event: MotionEvent) {
+        if (!isMotionPhoto) {
+            return
+        }
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                mMotionHandler.removeCallbacks(mMotionHoldRunnable)
+                if (context?.config?.motionPhotoAutoplay == false) {
+                    mMotionHoldX = event.x
+                    mMotionHoldY = event.y
+                    mMotionHandler.postDelayed(mMotionHoldRunnable, ViewConfiguration.getLongPressTimeout().toLong())
+                }
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val touchSlop = ViewConfiguration.get(requireContext()).scaledTouchSlop
+                if (abs(event.x - mMotionHoldX) > touchSlop || abs(event.y - mMotionHoldY) > touchSlop) {
+                    mMotionHandler.removeCallbacks(mMotionHoldRunnable)
+                }
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // zooming, show the full quality still instead
+                mMotionHandler.removeCallbacks(mMotionHoldRunnable)
+                mMotionHandler.removeCallbacks(mMotionAutoplayRunnable)
+                mIsMotionHold = false
+                stopMotionVideo()
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                mMotionHandler.removeCallbacks(mMotionHoldRunnable)
+                if (mIsMotionHold) {
+                    mIsMotionHold = false
+                    stopMotionVideo()
+                }
+            }
+        }
+    }
+
+    private fun cancelMotion() {
+        mMotionHandler.removeCallbacks(mMotionAutoplayRunnable)
+        mMotionHandler.removeCallbacks(mMotionHoldRunnable)
+        mIsMotionHold = false
+        stopMotionVideo(false)
+    }
+
+    private fun startMotion() {
+        if (mMotionPlayer != null) {
+            return
+        }
+
+        val context = context?.applicationContext ?: return
+        val path = mMedium.path
+        ensureBackgroundThread {
+            val video = MotionPhotoHelper.extractVideo(context, path)
+            activity?.runOnUiThread {
+                val shouldPlay = mIsMotionHold || context.config.motionPhotoAutoplay
+                if (video != null && isAdded && view != null && mIsFragmentVisible && mMotionPlayer == null && shouldPlay) {
+                    startMotionVideo(video)
+                }
+            }
+        }
+    }
+
+    private fun startMotionVideo(video: File) {
+        binding.motionVideoHolder.apply {
+            animate().cancel()
+            alpha = 0f
+            beVisible()
+        }
+
+        mMotionPlayer = ExoPlayer.Builder(requireContext()).build().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                    .build(), true
+            )
+            repeatMode = Player.REPEAT_MODE_ONE
+            setVideoTextureView(binding.motionVideoSurface)
+            addListener(object : Player.Listener {
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    setMotionVideoSize(videoSize)
+                }
+
+                override fun onRenderedFirstFrame() {
+                    binding.motionVideoHolder.animate().alpha(1f).setDuration(150).start()
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    stopMotionVideo()
+                }
+            })
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(video)))
+            prepare()
+            playWhenReady = true
+        }
+    }
+
+    private fun setMotionVideoSize(videoSize: VideoSize) {
+        if (videoSize.width == 0 || videoSize.height == 0) {
+            return
+        }
+
+        val holder = binding.motionVideoHolder
+        val maxWidth = if (holder.width > 0) holder.width else mScreenWidth
+        val maxHeight = if (holder.height > 0) holder.height else mScreenHeight
+        val videoRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+        val holderRatio = maxWidth.toFloat() / maxHeight
+
+        binding.motionVideoSurface.updateLayoutParams<ViewGroup.LayoutParams> {
+            if (videoRatio > holderRatio) {
+                width = maxWidth
+                height = (maxWidth / videoRatio).toInt()
+            } else {
+                width = (maxHeight * videoRatio).toInt()
+                height = maxHeight
+            }
+        }
+    }
+
+    private fun stopMotionVideo(withAnimation: Boolean = true) {
+        val player = mMotionPlayer ?: return
+        mMotionPlayer = null
+        player.release()
+
+        if (!::binding.isInitialized) {
+            return
+        }
+
+        binding.motionVideoHolder.apply {
+            animate().cancel()
+            if (withAnimation && isAdded) {
+                animate().alpha(0f).setDuration(150).withEndAction { beGone() }.start()
+            } else {
+                beGone()
             }
         }
     }
