@@ -213,10 +213,6 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(LOOP_VIDEOS, false)
         set(loop) = prefs.edit().putBoolean(LOOP_VIDEOS, loop).apply()
 
-    var motionPhotoAutoplay: Boolean
-        get() = prefs.getBoolean(MOTION_PHOTO_AUTOPLAY, true)
-        set(motionPhotoAutoplay) = prefs.edit().putBoolean(MOTION_PHOTO_AUTOPLAY, motionPhotoAutoplay).apply()
-
     var muteVideos: Boolean
         get() = prefs.getBoolean(MUTE_VIDEOS, false)
         set(muteVideos) = prefs.edit().putBoolean(MUTE_VIDEOS, muteVideos).apply()

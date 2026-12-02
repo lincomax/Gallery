@@ -5,7 +5,7 @@
     tools:ignore="AppCompatResource">
     <item
         android:id="@+id/menu_motion"
-        android:icon="@drawable/ic_motion_photo_on_vector"
+        android:icon="@drawable/ic_motion_play_vector"
         android:title="@string/motion"
         android:visible="false"
         app:showAsAction="always" />

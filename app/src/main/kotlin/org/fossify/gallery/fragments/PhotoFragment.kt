@@ -100,7 +100,6 @@ import org.fossify.gallery.models.Medium
 import org.fossify.gallery.svg.SvgSoftwareLayerSetter
 import pl.droidsonroids.gif.InputSource
 import java.io.File
-import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -117,7 +116,6 @@ class PhotoFragment : ViewPagerFragment() {
     private val DEFAULT_DOUBLE_TAP_ZOOM = 2f
     private val ZOOMABLE_VIEW_LOAD_DELAY = 100L
     private val SAME_ASPECT_RATIO_THRESHOLD = 0.01
-    private val MOTION_AUTOPLAY_DELAY = 400L
 
     // devices with good displays, but the rest of the hardware not good enough for them
     private val WEIRD_DEVICES = arrayListOf(
@@ -148,7 +146,7 @@ class PhotoFragment : ViewPagerFragment() {
     private var mMotionHoldX = 0f
     private var mMotionHoldY = 0f
     private val mMotionHandler = Handler(Looper.getMainLooper())
-    private val mMotionAutoplayRunnable = Runnable { startMotion() }
+    private var mMotionRequested = false
     private val mMotionHoldRunnable = Runnable {
         mIsMotionHold = true
         startMotion()
@@ -332,7 +330,6 @@ class PhotoFragment : ViewPagerFragment() {
 
         reapplyColorModeIfNeeded()
         storeStateVariables()
-        scheduleMotionAutoplay()
     }
 
     override fun onDestroyView() {
@@ -383,9 +380,7 @@ class PhotoFragment : ViewPagerFragment() {
     override fun setMenuVisibility(menuVisible: Boolean) {
         super.setMenuVisibility(menuVisible)
         mIsFragmentVisible = menuVisible
-        if (menuVisible) {
-            scheduleMotionAutoplay()
-        } else {
+        if (!menuVisible) {
             cancelMotion()
         }
 
@@ -899,37 +894,37 @@ class PhotoFragment : ViewPagerFragment() {
             activity?.runOnUiThread {
                 if (isMotion && isAdded && view != null) {
                     isMotionPhoto = true
-                    if (mIsFragmentVisible) {
-                        (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
-                        scheduleMotionAutoplay()
-                    }
+                    notifyMotionState()
                 }
             }
         }
     }
 
-    /** Called when the Motion on/off toggle changes. */
-    fun motionSettingChanged() {
+    val isMotionPlaying: Boolean
+        get() = mMotionRequested || mMotionPlayer != null
+
+    /** Called by the Motion button in the top bar: plays the clip on a loop, or stops it. */
+    fun toggleMotionPlayback() {
         if (!isMotionPhoto) {
             return
         }
 
-        if (context?.config?.motionPhotoAutoplay == true) {
-            scheduleMotionAutoplay(0L)
-        } else {
+        if (isMotionPlaying) {
             cancelMotion()
+        } else {
+            mMotionRequested = true
+            notifyMotionState()
+            startMotion()
         }
     }
 
-    // like Google Photos, show the still for a moment, then play the clip on a loop
-    private fun scheduleMotionAutoplay(delay: Long = MOTION_AUTOPLAY_DELAY) {
-        mMotionHandler.removeCallbacks(mMotionAutoplayRunnable)
-        if (isMotionPhoto && mIsFragmentVisible && mMotionPlayer == null && context?.config?.motionPhotoAutoplay == true) {
-            mMotionHandler.postDelayed(mMotionAutoplayRunnable, delay)
+    private fun notifyMotionState() {
+        if (mIsFragmentVisible) {
+            (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
         }
     }
 
-    // with Motion off, touching and holding the photo plays the clip until the finger is lifted
+    // touching and holding the photo plays the clip until the finger is lifted
     private fun handleMotionTouch(event: MotionEvent) {
         if (!isMotionPhoto) {
             return
@@ -938,7 +933,7 @@ class PhotoFragment : ViewPagerFragment() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 mMotionHandler.removeCallbacks(mMotionHoldRunnable)
-                if (context?.config?.motionPhotoAutoplay == false) {
+                if (!isMotionPlaying) {
                     mMotionHoldX = event.x
                     mMotionHoldY = event.y
                     mMotionHandler.postDelayed(mMotionHoldRunnable, ViewConfiguration.getLongPressTimeout().toLong())
@@ -955,7 +950,6 @@ class PhotoFragment : ViewPagerFragment() {
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // zooming, show the full quality still instead
                 mMotionHandler.removeCallbacks(mMotionHoldRunnable)
-                mMotionHandler.removeCallbacks(mMotionAutoplayRunnable)
                 mIsMotionHold = false
                 stopMotionVideo()
             }
@@ -971,7 +965,6 @@ class PhotoFragment : ViewPagerFragment() {
     }
 
     private fun cancelMotion() {
-        mMotionHandler.removeCallbacks(mMotionAutoplayRunnable)
         mMotionHandler.removeCallbacks(mMotionHoldRunnable)
         mIsMotionHold = false
         stopMotionVideo(false)
@@ -987,9 +980,12 @@ class PhotoFragment : ViewPagerFragment() {
         ensureBackgroundThread {
             val video = MotionPhotoHelper.extractVideo(context, path)
             activity?.runOnUiThread {
-                val shouldPlay = mIsMotionHold || context.config.motionPhotoAutoplay
+                val shouldPlay = mIsMotionHold || mMotionRequested
                 if (video != null && isAdded && view != null && mIsFragmentVisible && mMotionPlayer == null && shouldPlay) {
                     startMotionVideo(video)
+                } else if (video == null && mMotionRequested) {
+                    mMotionRequested = false
+                    notifyMotionState()
                 }
             }
         }
@@ -1002,13 +998,12 @@ class PhotoFragment : ViewPagerFragment() {
             beVisible()
         }
 
+        // motion photos are silent: skip the audio track, and don't take audio focus from other apps
         mMotionPlayer = ExoPlayer.Builder(requireContext()).build().apply {
-            setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(), true
-            )
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .build()
+            volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
             setVideoTextureView(binding.motionVideoSurface)
             addListener(object : Player.Listener {
@@ -1028,6 +1023,7 @@ class PhotoFragment : ViewPagerFragment() {
             prepare()
             playWhenReady = true
         }
+        notifyMotionState()
     }
 
     private fun setMotionVideoSize(videoSize: VideoSize) {
@@ -1053,9 +1049,19 @@ class PhotoFragment : ViewPagerFragment() {
     }
 
     private fun stopMotionVideo(withAnimation: Boolean = true) {
-        val player = mMotionPlayer ?: return
+        val wasRequested = mMotionRequested
+        mMotionRequested = false
+        val player = mMotionPlayer
+        if (player == null) {
+            if (wasRequested) {
+                notifyMotionState()
+            }
+            return
+        }
+
         mMotionPlayer = null
         player.release()
+        notifyMotionState()
 
         if (!::binding.isInitialized) {
             return

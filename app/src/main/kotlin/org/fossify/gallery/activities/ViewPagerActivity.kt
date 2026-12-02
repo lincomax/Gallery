@@ -319,14 +319,15 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 findItem(R.id.menu_restore_file).isVisible = currentMedium.path.startsWith(recycleBinPath)
                 findItem(R.id.menu_create_shortcut).isVisible = true
                 findItem(R.id.menu_change_orientation).isVisible = rotationDegrees == 0 && visibleBottomActions and BOTTOM_ACTION_CHANGE_ORIENTATION == 0
-                val isMotionPhoto = getCurrentPhotoFragment()?.isMotionPhoto == true
+                val motionFragment = getCurrentPhotoFragment()
+                val isMotionPhoto = motionFragment?.isMotionPhoto == true
                 findItem(R.id.menu_motion).apply {
                     isVisible = isMotionPhoto
                     if (isMotionPhoto) {
-                        val isMotionOn = config.motionPhotoAutoplay
-                        val iconId = if (isMotionOn) R.drawable.ic_motion_photo_on_vector else R.drawable.ic_motion_photo_off_vector
+                        val isPlaying = motionFragment?.isMotionPlaying == true
+                        val iconId = if (isPlaying) R.drawable.ic_motion_pause_vector else R.drawable.ic_motion_play_vector
                         icon = resources.getColoredDrawableWithColor(iconId, Color.WHITE)
-                        title = getString(if (isMotionOn) R.string.motion_on else R.string.motion_off)
+                        title = getString(if (isPlaying) R.string.motion_pause else R.string.motion_play)
                     }
                 }
 
@@ -917,9 +918,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun getCurrentPhotoFragment() = getCurrentFragment() as? PhotoFragment
 
     private fun toggleMotion() {
-        config.motionPhotoAutoplay = !config.motionPhotoAutoplay
-        getCurrentPhotoFragment()?.motionSettingChanged()
-        refreshMenuItems()
+        getCurrentPhotoFragment()?.toggleMotionPlayback()
     }
 
     private fun getPortraitPath() = intent.getStringExtra(PORTRAIT_PATH) ?: ""
