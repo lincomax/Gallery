@@ -62,6 +62,7 @@ class SettingsActivity : SimpleActivity() {
         setupManageHiddenFolders()
         setupSearchAllFiles()
         setupShowHiddenItems()
+        setupShowMotionPreviews()
         setupAutoplayVideos()
         setupRememberLastVideo()
         setupLoopVideos()
@@ -265,6 +266,14 @@ class SettingsActivity : SimpleActivity() {
         binding.settingsSearchAllFilesHolder.setOnClickListener {
             binding.settingsSearchAllFiles.toggle()
             config.searchAllFilesByDefault = binding.settingsSearchAllFiles.isChecked
+        }
+    }
+
+    private fun setupShowMotionPreviews() {
+        binding.settingsShowMotionPreviews.isChecked = config.showMotionPreviews
+        binding.settingsShowMotionPreviewsHolder.setOnClickListener {
+            binding.settingsShowMotionPreviews.toggle()
+            config.showMotionPreviews = binding.settingsShowMotionPreviews.isChecked
         }
     }
 
@@ -988,6 +997,7 @@ class SettingsActivity : SimpleActivity() {
                 put(THUMBNAIL_SPACING, config.thumbnailSpacing)
                 put(FILE_ROUNDED_CORNERS, config.fileRoundedCorners)
                 put(SEARCH_ALL_FILES_BY_DEFAULT, config.searchAllFilesByDefault)
+                put(SHOW_MOTION_PREVIEWS, config.showMotionPreviews)
                 put(CUSTOM_FOLDERS_ORDER, config.customFoldersOrder)
                 putAll(config.getFolderSpecificSettings())
             }
@@ -1140,6 +1150,7 @@ class SettingsActivity : SimpleActivity() {
                 THUMBNAIL_SPACING -> config.thumbnailSpacing = value.toInt()
                 FILE_ROUNDED_CORNERS -> config.fileRoundedCorners = value.toBoolean()
                 SEARCH_ALL_FILES_BY_DEFAULT -> config.searchAllFilesByDefault = value.toBoolean()
+                SHOW_MOTION_PREVIEWS -> config.showMotionPreviews = value.toBoolean()
                 CUSTOM_FOLDERS_ORDER -> config.customFoldersOrder = value.toString()
                 ALBUM_COVERS -> {
                     val existingCovers = config.parseAlbumCovers()

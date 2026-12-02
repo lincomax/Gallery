@@ -116,6 +116,7 @@ class PhotoFragment : ViewPagerFragment() {
     private val DEFAULT_DOUBLE_TAP_ZOOM = 2f
     private val ZOOMABLE_VIEW_LOAD_DELAY = 100L
     private val SAME_ASPECT_RATIO_THRESHOLD = 0.01
+    private val MOTION_PREVIEW_DELAY = 300L
 
     // devices with good displays, but the rest of the hardware not good enough for them
     private val WEIRD_DEVICES = arrayListOf(
@@ -146,10 +147,14 @@ class PhotoFragment : ViewPagerFragment() {
     private var mMotionHoldX = 0f
     private var mMotionHoldY = 0f
     private val mMotionHandler = Handler(Looper.getMainLooper())
-    private var mMotionRequested = false
+    private var mMotionLoop = false
+    private var mMotionGeneration = 0
+    private val mMotionPreviewRunnable = Runnable { startMotion(loop = false) }
     private val mMotionHoldRunnable = Runnable {
-        mIsMotionHold = true
-        startMotion()
+        if (mMotionPlayer == null) {
+            mIsMotionHold = true
+            startMotion(loop = false)
+        }
     }
 
     private var mStoredShowExtendedDetails = false
@@ -330,6 +335,9 @@ class PhotoFragment : ViewPagerFragment() {
 
         reapplyColorModeIfNeeded()
         storeStateVariables()
+        if (mIsFragmentVisible && isMotionOn()) {
+            onMotionPhotoShown()
+        }
     }
 
     override fun onDestroyView() {
@@ -380,7 +388,9 @@ class PhotoFragment : ViewPagerFragment() {
     override fun setMenuVisibility(menuVisible: Boolean) {
         super.setMenuVisibility(menuVisible)
         mIsFragmentVisible = menuVisible
-        if (!menuVisible) {
+        if (menuVisible) {
+            onMotionPhotoShown()
+        } else {
             cancelMotion()
         }
 
@@ -894,33 +904,51 @@ class PhotoFragment : ViewPagerFragment() {
             activity?.runOnUiThread {
                 if (isMotion && isAdded && view != null) {
                     isMotionPhoto = true
-                    notifyMotionState()
+                    if (mIsFragmentVisible) {
+                        (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
+                        onMotionPhotoShown()
+                    }
                 }
             }
         }
     }
 
-    val isMotionPlaying: Boolean
-        get() = mMotionRequested || mMotionPlayer != null
+    // Motion is switched on and off with the top bar button and stays on while swiping, until the viewer is closed
+    private fun isMotionOn() = (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.isMotionOn == true
 
-    /** Called by the Motion button in the top bar: plays the clip on a loop, or stops it. */
-    fun toggleMotionPlayback() {
+    // with Motion on the clip loops, otherwise it plays once as a preview, then the still photo shows again
+    private fun onMotionPhotoShown() {
+        mMotionHandler.removeCallbacks(mMotionPreviewRunnable)
+        if (!isMotionPhoto || !mIsFragmentVisible || mMotionPlayer != null) {
+            return
+        }
+
+        if (isMotionOn()) {
+            startMotion(loop = true)
+        } else if (context?.config?.showMotionPreviews == true) {
+            mMotionHandler.postDelayed(mMotionPreviewRunnable, MOTION_PREVIEW_DELAY)
+        }
+    }
+
+    /** Called when the Motion button in the top bar is tapped. */
+    fun motionToggled(isOn: Boolean) {
         if (!isMotionPhoto) {
             return
         }
 
-        if (isMotionPlaying) {
-            cancelMotion()
+        if (isOn) {
+            mMotionHandler.removeCallbacks(mMotionPreviewRunnable)
+            val player = mMotionPlayer
+            if (player != null) {
+                // a preview is already playing, just keep it going
+                mIsMotionHold = false
+                mMotionLoop = true
+                player.repeatMode = Player.REPEAT_MODE_ONE
+            } else {
+                startMotion(loop = true)
+            }
         } else {
-            mMotionRequested = true
-            notifyMotionState()
-            startMotion()
-        }
-    }
-
-    private fun notifyMotionState() {
-        if (mIsFragmentVisible) {
-            (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
+            cancelMotion()
         }
     }
 
@@ -933,7 +961,7 @@ class PhotoFragment : ViewPagerFragment() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 mMotionHandler.removeCallbacks(mMotionHoldRunnable)
-                if (!isMotionPlaying) {
+                if (mMotionPlayer == null && !isMotionOn()) {
                     mMotionHoldX = event.x
                     mMotionHoldY = event.y
                     mMotionHandler.postDelayed(mMotionHoldRunnable, ViewConfiguration.getLongPressTimeout().toLong())
@@ -949,9 +977,7 @@ class PhotoFragment : ViewPagerFragment() {
 
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // zooming, show the full quality still instead
-                mMotionHandler.removeCallbacks(mMotionHoldRunnable)
-                mIsMotionHold = false
-                stopMotionVideo()
+                cancelMotion()
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -966,26 +992,27 @@ class PhotoFragment : ViewPagerFragment() {
 
     private fun cancelMotion() {
         mMotionHandler.removeCallbacks(mMotionHoldRunnable)
+        mMotionHandler.removeCallbacks(mMotionPreviewRunnable)
         mIsMotionHold = false
+        mMotionGeneration++
         stopMotionVideo(false)
     }
 
-    private fun startMotion() {
+    private fun startMotion(loop: Boolean) {
         if (mMotionPlayer != null) {
             return
         }
 
+        mMotionLoop = loop
+        val generation = ++mMotionGeneration
         val context = context?.applicationContext ?: return
         val path = mMedium.path
         ensureBackgroundThread {
             val video = MotionPhotoHelper.extractVideo(context, path)
             activity?.runOnUiThread {
-                val shouldPlay = mIsMotionHold || mMotionRequested
-                if (video != null && isAdded && view != null && mIsFragmentVisible && mMotionPlayer == null && shouldPlay) {
+                // skip if the photo was swiped away or the request was cancelled in the meantime
+                if (video != null && generation == mMotionGeneration && isAdded && view != null && mIsFragmentVisible && mMotionPlayer == null) {
                     startMotionVideo(video)
-                } else if (video == null && mMotionRequested) {
-                    mMotionRequested = false
-                    notifyMotionState()
                 }
             }
         }
@@ -1004,7 +1031,7 @@ class PhotoFragment : ViewPagerFragment() {
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
                 .build()
             volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
+            repeatMode = if (mMotionLoop || mIsMotionHold) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             setVideoTextureView(binding.motionVideoSurface)
             addListener(object : Player.Listener {
                 override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -1015,6 +1042,12 @@ class PhotoFragment : ViewPagerFragment() {
                     binding.motionVideoHolder.animate().alpha(1f).setDuration(150).start()
                 }
 
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED) {
+                        stopMotionVideo()
+                    }
+                }
+
                 override fun onPlayerError(error: PlaybackException) {
                     stopMotionVideo()
                 }
@@ -1023,7 +1056,6 @@ class PhotoFragment : ViewPagerFragment() {
             prepare()
             playWhenReady = true
         }
-        notifyMotionState()
     }
 
     private fun setMotionVideoSize(videoSize: VideoSize) {
@@ -1049,19 +1081,9 @@ class PhotoFragment : ViewPagerFragment() {
     }
 
     private fun stopMotionVideo(withAnimation: Boolean = true) {
-        val wasRequested = mMotionRequested
-        mMotionRequested = false
-        val player = mMotionPlayer
-        if (player == null) {
-            if (wasRequested) {
-                notifyMotionState()
-            }
-            return
-        }
-
+        val player = mMotionPlayer ?: return
         mMotionPlayer = null
         player.release()
-        notifyMotionState()
 
         if (!::binding.isInitialized) {
             return

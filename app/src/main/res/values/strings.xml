@@ -303,6 +303,7 @@
     <string name="motion">Motion</string>
     <string name="motion_play">Play motion</string>
     <string name="motion_pause">Pause motion</string>
+    <string name="show_motion_previews">Show motion photo previews</string>
     <!--
         Haven't found some strings? There's more at
         https://github.com/FossifyOrg/Commons/tree/master/commons/src/main/res

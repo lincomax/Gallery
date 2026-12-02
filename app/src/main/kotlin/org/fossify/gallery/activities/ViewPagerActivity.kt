@@ -186,6 +186,10 @@ import kotlin.math.min
 
 @Suppress("UNCHECKED_CAST")
 class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, ViewPagerFragment.FragmentListener {
+    // Motion on/off for motion photos, kept while swiping between photos, off again when the viewer opens
+    var isMotionOn = false
+        private set
+
     companion object {
         private const val REQUEST_VIEW_VIDEO = 1
         private const val SAVED_PATH = "current_path"
@@ -319,15 +323,13 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 findItem(R.id.menu_restore_file).isVisible = currentMedium.path.startsWith(recycleBinPath)
                 findItem(R.id.menu_create_shortcut).isVisible = true
                 findItem(R.id.menu_change_orientation).isVisible = rotationDegrees == 0 && visibleBottomActions and BOTTOM_ACTION_CHANGE_ORIENTATION == 0
-                val motionFragment = getCurrentPhotoFragment()
-                val isMotionPhoto = motionFragment?.isMotionPhoto == true
+                val isMotionPhoto = getCurrentPhotoFragment()?.isMotionPhoto == true
                 findItem(R.id.menu_motion).apply {
                     isVisible = isMotionPhoto
                     if (isMotionPhoto) {
-                        val isPlaying = motionFragment?.isMotionPlaying == true
-                        val iconId = if (isPlaying) R.drawable.ic_motion_pause_vector else R.drawable.ic_motion_play_vector
+                        val iconId = if (isMotionOn) R.drawable.ic_motion_pause_vector else R.drawable.ic_motion_play_vector
                         icon = resources.getColoredDrawableWithColor(iconId, Color.WHITE)
-                        title = getString(if (isPlaying) R.string.motion_pause else R.string.motion_play)
+                        title = getString(if (isMotionOn) R.string.motion_pause else R.string.motion_play)
                     }
                 }
 
@@ -918,7 +920,9 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun getCurrentPhotoFragment() = getCurrentFragment() as? PhotoFragment
 
     private fun toggleMotion() {
-        getCurrentPhotoFragment()?.toggleMotionPlayback()
+        isMotionOn = !isMotionOn
+        getCurrentPhotoFragment()?.motionToggled(isMotionOn)
+        refreshMenuItems()
     }
 
     private fun getPortraitPath() = intent.getStringExtra(PORTRAIT_PATH) ?: ""

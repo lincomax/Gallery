@@ -214,6 +214,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(LOOP_VIDEOS, false)
         set(loop) = prefs.edit().putBoolean(LOOP_VIDEOS, loop).apply()
 
+    var showMotionPreviews: Boolean
+        get() = prefs.getBoolean(SHOW_MOTION_PREVIEWS, true)
+        set(showMotionPreviews) = prefs.edit().putBoolean(SHOW_MOTION_PREVIEWS, showMotionPreviews).apply()
+
     // sorting and grouping saved with "Use for this folder only", keyed by folder path
     fun getFolderSpecificSettings(): Map<String, Int> {
         return prefs.all.filter { (key, value) ->
