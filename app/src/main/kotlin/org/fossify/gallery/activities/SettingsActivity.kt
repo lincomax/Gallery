@@ -988,6 +988,8 @@ class SettingsActivity : SimpleActivity() {
                 put(THUMBNAIL_SPACING, config.thumbnailSpacing)
                 put(FILE_ROUNDED_CORNERS, config.fileRoundedCorners)
                 put(SEARCH_ALL_FILES_BY_DEFAULT, config.searchAllFilesByDefault)
+                put(CUSTOM_FOLDERS_ORDER, config.customFoldersOrder)
+                putAll(config.getFolderSpecificSettings())
             }
 
             exportSettings(configItems)
@@ -1040,6 +1042,11 @@ class SettingsActivity : SimpleActivity() {
         }
 
         for ((key, value) in configValues) {
+            if (config.isFolderSpecificSetting(key)) {
+                value.toString().toIntOrNull()?.let { config.importFolderSpecificSetting(key, it) }
+                continue
+            }
+
             when (key) {
                 TEXT_COLOR -> config.textColor = value.toInt()
                 BACKGROUND_COLOR -> config.backgroundColor = value.toInt()
@@ -1133,6 +1140,7 @@ class SettingsActivity : SimpleActivity() {
                 THUMBNAIL_SPACING -> config.thumbnailSpacing = value.toInt()
                 FILE_ROUNDED_CORNERS -> config.fileRoundedCorners = value.toBoolean()
                 SEARCH_ALL_FILES_BY_DEFAULT -> config.searchAllFilesByDefault = value.toBoolean()
+                CUSTOM_FOLDERS_ORDER -> config.customFoldersOrder = value.toString()
                 ALBUM_COVERS -> {
                     val existingCovers = config.parseAlbumCovers()
                     val existingCoverPaths = existingCovers.map { it.path }.toMutableList() as ArrayList<String>

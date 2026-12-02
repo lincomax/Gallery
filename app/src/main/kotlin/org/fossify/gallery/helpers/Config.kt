@@ -9,6 +9,7 @@ import org.fossify.commons.helpers.BaseConfig
 import org.fossify.commons.helpers.PROTECTION_PATTERN
 import org.fossify.commons.helpers.SORT_BY_DATE_MODIFIED
 import org.fossify.commons.helpers.SORT_DESCENDING
+import org.fossify.commons.helpers.SORT_FOLDER_PREFIX
 import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.gallery.R
 import org.fossify.gallery.models.AlbumCover
@@ -212,6 +213,17 @@ class Config(context: Context) : BaseConfig(context) {
     var loopVideos: Boolean
         get() = prefs.getBoolean(LOOP_VIDEOS, false)
         set(loop) = prefs.edit().putBoolean(LOOP_VIDEOS, loop).apply()
+
+    // sorting and grouping saved with "Use for this folder only", keyed by folder path
+    fun getFolderSpecificSettings(): Map<String, Int> {
+        return prefs.all.filter { (key, value) ->
+            (key.startsWith(SORT_FOLDER_PREFIX) || key.startsWith(GROUP_FOLDER_PREFIX)) && value is Int && !key.contains("=")
+        }.mapValues { it.value as Int }
+    }
+
+    fun isFolderSpecificSetting(key: String) = key.startsWith(SORT_FOLDER_PREFIX) || key.startsWith(GROUP_FOLDER_PREFIX)
+
+    fun importFolderSpecificSetting(key: String, value: Int) = prefs.edit().putInt(key, value).apply()
 
     var muteVideos: Boolean
         get() = prefs.getBoolean(MUTE_VIDEOS, false)
