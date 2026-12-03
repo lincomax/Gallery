@@ -1,12 +1,15 @@
 package org.fossify.gallery.helpers
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import com.bumptech.glide.load.Options
 import com.bumptech.glide.load.ResourceDecoder
 import com.bumptech.glide.load.engine.Resource
 import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool
 import com.bumptech.glide.load.resource.bitmap.BitmapResource
 import com.bumptech.glide.request.target.Target
+import mil.nga.tiff.FieldTagType
 import mil.nga.tiff.FileDirectory
 import mil.nga.tiff.ImageWindow
 import mil.nga.tiff.TiffReader
@@ -24,6 +27,7 @@ object TiffBitmapDecoder {
     // keep decoded images at a size the screen can show sharply without using too much memory
     private const val MAX_SIDE = 4096
     private const val BAND_ROWS = 64
+    private const val COMPRESSION_JPEG = 7
 
     fun isTiff(header: ByteArray): Boolean {
         if (header.size < 4) {
@@ -41,6 +45,10 @@ object TiffBitmapDecoder {
         val height = directory.imageHeight.toInt()
         if (width <= 0 || height <= 0) {
             return null
+        }
+
+        if (directory.compression == COMPRESSION_JPEG) {
+            return decodeJpegCompressed(bytes, directory, width, height, requestedWidth, requestedHeight, pool)
         }
 
         var sampleSize = 1
@@ -76,6 +84,76 @@ object TiffBitmapDecoder {
         }
 
         return bitmap
+    }
+
+    /**
+     * Scanners and copiers often store each strip or tile of a TIFF as a regular JPEG.
+     * Those are handed to Android's own JPEG decoder, which can also scale them down while decoding.
+     */
+    private fun decodeJpegCompressed(
+        bytes: ByteArray, directory: FileDirectory, width: Int, height: Int, requestedWidth: Int, requestedHeight: Int, pool: BitmapPool?
+    ): Bitmap? {
+        // the decoder only scales by powers of 2
+        var sampleSize = 1
+        if (requestedWidth > 0 && requestedHeight > 0 && requestedWidth != Target.SIZE_ORIGINAL && requestedHeight != Target.SIZE_ORIGINAL) {
+            while (width / (sampleSize * 2) >= requestedWidth && height / (sampleSize * 2) >= requestedHeight) {
+                sampleSize *= 2
+            }
+        }
+
+        while (width / sampleSize > MAX_SIDE || height / sampleSize > MAX_SIDE) {
+            sampleSize *= 2
+        }
+
+        val tables = (directory.get(FieldTagType.JPEGTables)?.values as? List<*>)?.map { (it as Number).toByte() }?.toByteArray()
+        val tileWidth = directory.tileWidth?.toInt() ?: 0
+        val tileHeight = directory.tileHeight?.toInt() ?: 0
+        val isTiled = tileWidth > 0 && tileHeight > 0 && directory.tileOffsets != null
+        val offsets: List<Number> = (if (isTiled) directory.tileOffsets else directory.stripOffsets) ?: return null
+        val counts: List<Number> = (if (isTiled) directory.tileByteCounts else directory.stripByteCounts) ?: return null
+        val segmentWidth = if (isTiled) tileWidth else width
+        val segmentHeight = if (isTiled) tileHeight else (directory.rowsPerStrip?.toInt()?.takeIf { it > 0 } ?: height)
+        val columns = (width + segmentWidth - 1) / segmentWidth
+
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        if (offsets.size == 1) {
+            val segment = jpegSegment(bytes, offsets[0], counts.firstOrNull() ?: return null, tables) ?: return null
+            return BitmapFactory.decodeByteArray(segment, 0, segment.size, options)
+        }
+
+        val outWidth = (width + sampleSize - 1) / sampleSize
+        val outHeight = (height + sampleSize - 1) / sampleSize
+        val bitmap = pool?.get(outWidth, outHeight, Bitmap.Config.ARGB_8888) ?: Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(0)
+        val canvas = Canvas(bitmap)
+        for (i in offsets.indices) {
+            val segment = jpegSegment(bytes, offsets[i], counts.getOrNull(i) ?: continue, tables) ?: continue
+            val piece = BitmapFactory.decodeByteArray(segment, 0, segment.size, options) ?: continue
+            val left = (i % columns) * segmentWidth / sampleSize.toFloat()
+            val top = (i / columns) * segmentHeight / sampleSize.toFloat()
+            canvas.drawBitmap(piece, left, top, null)
+            piece.recycle()
+        }
+        return bitmap
+    }
+
+    // a strip or tile can leave out the shared JPEG tables, which are then stored once in the JPEGTables tag
+    private fun jpegSegment(bytes: ByteArray, offset: Number, count: Number, tables: ByteArray?): ByteArray? {
+        val start = offset.toLong()
+        val end = start + count.toLong()
+        if (start < 0 || end > bytes.size || end <= start) {
+            return null
+        }
+
+        val segment = bytes.copyOfRange(start.toInt(), end.toInt())
+        val hasTables = tables != null && tables.size > 4 &&
+            tables[tables.size - 2] == 0xFF.toByte() && tables[tables.size - 1] == 0xD9.toByte()
+        val segmentHasSoi = segment.size > 2 && segment[0] == 0xFF.toByte() && segment[1] == 0xD8.toByte()
+        return if (hasTables && segmentHasSoi) {
+            tables!!.copyOfRange(0, tables.size - 2) + segment.copyOfRange(2, segment.size)
+        } else {
+            segment
+        }
     }
 
     private class PixelConverter(directory: FileDirectory) {
