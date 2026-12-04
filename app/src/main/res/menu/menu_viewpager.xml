@@ -4,12 +4,6 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="AppCompatResource">
     <item
-        android:id="@+id/menu_motion"
-        android:icon="@drawable/ic_motion_play_vector"
-        android:title="@string/motion"
-        android:visible="false"
-        app:showAsAction="always" />
-    <item
         android:id="@+id/menu_save_as"
         android:icon="@drawable/ic_check_vector"
         android:title="@string/save_as"
@@ -34,7 +28,7 @@
         android:id="@+id/menu_rotate"
         android:icon="@drawable/ic_rotate_right_vector"
         android:title="@string/rotate"
-        app:showAsAction="never">
+        app:showAsAction="ifRoom">
         <menu>
             <item
                 android:id="@+id/menu_rotate_right"
@@ -51,17 +45,17 @@
         android:id="@+id/menu_properties"
         android:icon="@drawable/ic_info_vector"
         android:title="@string/properties"
-        app:showAsAction="never" />
+        app:showAsAction="ifRoom" />
     <item
         android:id="@+id/menu_hide"
         android:icon="@drawable/ic_hide_vector"
         android:title="@string/hide"
-        app:showAsAction="never" />
+        app:showAsAction="ifRoom" />
     <item
         android:id="@+id/menu_unhide"
         android:icon="@drawable/ic_unhide_vector"
         android:title="@string/unhide"
-        app:showAsAction="never" />
+        app:showAsAction="ifRoom" />
     <item
         android:id="@+id/menu_copy_to_clipboard"
         android:showAsAction="never"
@@ -156,4 +150,10 @@
         android:icon="@drawable/ic_settings_cog_vector"
         android:title="@string/settings"
         app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/menu_motion"
+        android:icon="@drawable/ic_motion_play_vector"
+        android:title="@string/motion"
+        android:visible="false"
+        app:showAsAction="always" />
 </menu>
