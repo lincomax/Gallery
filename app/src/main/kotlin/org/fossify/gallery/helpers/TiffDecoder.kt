@@ -28,6 +28,7 @@ object TiffBitmapDecoder {
     private const val MAX_SIDE = 4096
     private const val BAND_ROWS = 64
     private const val COMPRESSION_JPEG = 7
+    private const val COMPRESSION_CCITT_G4 = 4
 
     fun isTiff(header: ByteArray): Boolean {
         if (header.size < 4) {
@@ -49,6 +50,10 @@ object TiffBitmapDecoder {
 
         if (directory.compression == COMPRESSION_JPEG) {
             return decodeJpegCompressed(bytes, directory, width, height, requestedWidth, requestedHeight, pool)
+        }
+
+        if (directory.compression == COMPRESSION_CCITT_G4) {
+            return decodeCcittG4(bytes, directory, width, height, requestedWidth, requestedHeight, pool)
         }
 
         var sampleSize = 1
@@ -133,6 +138,89 @@ object TiffBitmapDecoder {
             val top = (i / columns) * segmentHeight / sampleSize.toFloat()
             canvas.drawBitmap(piece, left, top, null)
             piece.recycle()
+        }
+        return bitmap
+    }
+
+    /**
+     * Black and white document scans and faxes. When scaling down, the pixels of each block are averaged into gray,
+     * so thin lines and small text stay visible.
+     */
+    private fun decodeCcittG4(
+        bytes: ByteArray, directory: FileDirectory, width: Int, height: Int, requestedWidth: Int, requestedHeight: Int, pool: BitmapPool?
+    ): Bitmap? {
+        if (directory.tileOffsets != null) {
+            return null
+        }
+
+        var sampleSize = 1
+        if (requestedWidth > 0 && requestedHeight > 0 && requestedWidth != Target.SIZE_ORIGINAL && requestedHeight != Target.SIZE_ORIGINAL) {
+            sampleSize = max(1, min(width / requestedWidth, height / requestedHeight))
+        }
+
+        while (width / sampleSize > MAX_SIDE || height / sampleSize > MAX_SIDE) {
+            sampleSize++
+        }
+
+        val offsets: List<Number> = directory.stripOffsets ?: return null
+        val counts: List<Number> = directory.stripByteCounts ?: return null
+        val rowsPerStrip = directory.rowsPerStrip?.toInt()?.takeIf { it > 0 } ?: height
+        val fillOrder = directory.get(FieldTagType.FillOrder)?.values
+        val reverseBits = ((fillOrder as? Number) ?: ((fillOrder as? List<*>)?.firstOrNull() as? Number))?.toInt() == 2
+        // a set bit is a pixel coded as black, which shows white when the image says BlackIsZero
+        val setBitIsBlack = (directory.photometricInterpretation ?: 0) == 0
+
+        val outWidth = max(1, width / sampleSize)
+        val outHeight = max(1, height / sampleSize)
+        val bitmap = pool?.get(outWidth, outHeight, Bitmap.Config.ARGB_8888) ?: Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(-1)
+        val rowBytes = (width + 7) / 8
+        val blockCounts = IntArray(outWidth)
+        val rowPixels = IntArray(outWidth)
+        val blockSize = sampleSize * sampleSize
+        var y = 0
+
+        for (strip in offsets.indices) {
+            val start = offsets[strip].toLong()
+            val length = counts.getOrNull(strip)?.toLong() ?: break
+            val rows = min(rowsPerStrip, height - y)
+            if (rows <= 0 || start < 0 || start + length > bytes.size) {
+                break
+            }
+
+            val packed = CcittG4Decoder.decode(bytes, start.toInt(), length.toInt(), width, rows, reverseBits)
+            for (row in 0 until rows) {
+                val outY = y / sampleSize
+                if (outY < outHeight) {
+                    val rowStart = row * rowBytes
+                    for (byteIndex in 0 until rowBytes) {
+                        val value = packed[rowStart + byteIndex].toInt() and 0xFF
+                        if (value == 0) {
+                            continue
+                        }
+
+                        for (bit in 0 until 8) {
+                            if ((value and (0x80 shr bit)) != 0) {
+                                val outX = (byteIndex * 8 + bit) / sampleSize
+                                if (outX < outWidth) {
+                                    blockCounts[outX]++
+                                }
+                            }
+                        }
+                    }
+
+                    if (y % sampleSize == sampleSize - 1 || y == height - 1) {
+                        for (x in 0 until outWidth) {
+                            val setShare = blockCounts[x].toFloat() / blockSize
+                            val gray = ((if (setBitIsBlack) 1f - setShare else setShare) * 255).roundToInt().coerceIn(0, 255)
+                            rowPixels[x] = (0xFF shl 24) or (gray shl 16) or (gray shl 8) or gray
+                            blockCounts[x] = 0
+                        }
+                        bitmap.setPixels(rowPixels, 0, outWidth, 0, outY, outWidth, 1)
+                    }
+                }
+                y++
+            }
         }
         return bitmap
     }
