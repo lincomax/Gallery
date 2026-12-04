@@ -107,6 +107,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import org.fossify.gallery.helpers.MotionPhotoHelper
+import org.fossify.gallery.helpers.TiffBitmapDecoder
 import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.abs
@@ -140,6 +141,8 @@ class PhotoFragment : ViewPagerFragment() {
     private var mCurrentGestureViewZoom = 1f
     private var mInitialZoom = 1f
     private var mHasInitialZoom = false
+    private var mTiffPage = 0
+    private var mTiffPageCount = 1
     var isMotionPhoto = false
         private set
     private var mMotionPlayer: ExoPlayer? = null
@@ -189,6 +192,8 @@ class PhotoFragment : ViewPagerFragment() {
             instantPrevItem.setOnClickListener { listener?.goToPrevItem() }
             instantNextItem.setOnClickListener { listener?.goToNextItem() }
             panoramaOutline.setOnClickListener { openPanorama() }
+            tiffPagePrevious.setOnClickListener { showTiffPage(mTiffPage - 1) }
+            tiffPageNext.setOnClickListener { showTiffPage(mTiffPage + 1) }
 
             instantPrevItem.parentView = container
             instantNextItem.parentView = container
@@ -279,6 +284,7 @@ class PhotoFragment : ViewPagerFragment() {
         loadImage()
         initExtendedDetails()
         checkIfMotionPhoto()
+        checkTiffPages()
         mWasInit = true
         updateInstantSwitchWidths()
 
@@ -552,6 +558,9 @@ class PhotoFragment : ViewPagerFragment() {
             .priority(priority)
             .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
             .fitCenter()
+            .run {
+                if (path.isTiff()) set(TiffBitmapDecoder.PAGE, mTiffPage) else this
+            }
             .run {
                 if (mCurrentRotationDegrees != 0) {
                     transform(Rotate(mCurrentRotationDegrees))
@@ -893,6 +902,46 @@ class PhotoFragment : ViewPagerFragment() {
         }
     }
 
+    // multi-page TIFFs get a page control, swiping still moves between files
+    private fun checkTiffPages() {
+        val path = mMedium.path
+        if (!path.isTiff() || path.startsWith("content://")) {
+            return
+        }
+
+        ensureBackgroundThread {
+            val pageCount = TiffBitmapDecoder.getPageCount(path)
+            activity?.runOnUiThread {
+                if (pageCount > 1 && isAdded && view != null) {
+                    mTiffPageCount = pageCount
+                    binding.tiffPagesHolder.apply {
+                        beVisible()
+                        alpha = if (mIsFullscreen) 0f else 1f
+                    }
+                    updateTiffPageControl()
+                }
+            }
+        }
+    }
+
+    private fun showTiffPage(page: Int) {
+        if (page < 0 || page >= mTiffPageCount || page == mTiffPage) {
+            return
+        }
+
+        mTiffPage = page
+        updateTiffPageControl()
+        loadBitmap(false)
+    }
+
+    private fun updateTiffPageControl() {
+        binding.apply {
+            tiffPageLabel.text = "${mTiffPage + 1} / $mTiffPageCount"
+            tiffPagePrevious.alpha = if (mTiffPage > 0) 1f else 0.4f
+            tiffPageNext.alpha = if (mTiffPage < mTiffPageCount - 1) 1f else 0.4f
+        }
+    }
+
     private fun checkIfMotionPhoto() {
         val path = mMedium.path
         if (!mMedium.isImage() || !MotionPhotoHelper.isPossibleMotionPhoto(path)) {
@@ -1216,6 +1265,12 @@ class PhotoFragment : ViewPagerFragment() {
             if (mIsPanorama) {
                 panoramaOutline.animate().alpha(if (isFullscreen) 0f else 1f).start()
                 panoramaOutline.isClickable = !isFullscreen
+            }
+
+            if (mTiffPageCount > 1) {
+                tiffPagesHolder.animate().alpha(if (isFullscreen) 0f else 1f).start()
+                tiffPagePrevious.isClickable = !isFullscreen
+                tiffPageNext.isClickable = !isFullscreen
             }
 
             if (mWasInit && mMedium.isPortrait()) {

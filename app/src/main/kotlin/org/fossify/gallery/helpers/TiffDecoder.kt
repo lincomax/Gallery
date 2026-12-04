@@ -3,6 +3,7 @@ package org.fossify.gallery.helpers
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import com.bumptech.glide.load.Option
 import com.bumptech.glide.load.Options
 import com.bumptech.glide.load.ResourceDecoder
 import com.bumptech.glide.load.engine.Resource
@@ -13,6 +14,7 @@ import mil.nga.tiff.FieldTagType
 import mil.nga.tiff.FileDirectory
 import mil.nga.tiff.ImageWindow
 import mil.nga.tiff.TiffReader
+import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlin.math.max
@@ -30,6 +32,32 @@ object TiffBitmapDecoder {
     private const val COMPRESSION_JPEG = 7
     private const val COMPRESSION_CCITT_G4 = 4
 
+    /** Which page of a multi-page TIFF to decode, counted from 0. Part of the cache key, so pages are cached separately. */
+    @JvmField
+    val PAGE: Option<Int> = Option.disk("org.fossify.gallery.TiffPage", 0) { keyBytes, value, messageDigest ->
+        messageDigest.update(keyBytes)
+        messageDigest.update(ByteBuffer.allocate(4).putInt(value).array())
+    }
+
+    // skip reduced-resolution copies of a page, which some files store as extra directories
+    private fun getPages(bytes: ByteArray): List<FileDirectory> {
+        return TiffReader.readTiff(bytes).fileDirectories.filter { directory ->
+            val subfileType = directory.get(FieldTagType.NewSubfileType)?.values
+            val value = ((subfileType as? Number) ?: ((subfileType as? List<*>)?.firstOrNull() as? Number))?.toInt() ?: 0
+            (value and 1) == 0
+        }
+    }
+
+    fun getPageCount(path: String): Int {
+        return try {
+            max(1, getPages(File(path).readBytes()).size)
+        } catch (e: Exception) {
+            1
+        } catch (e: OutOfMemoryError) {
+            1
+        }
+    }
+
     fun isTiff(header: ByteArray): Boolean {
         if (header.size < 4) {
             return false
@@ -40,8 +68,9 @@ object TiffBitmapDecoder {
         return littleEndian || bigEndian
     }
 
-    fun decode(bytes: ByteArray, requestedWidth: Int, requestedHeight: Int, pool: BitmapPool?): Bitmap? {
-        val directory = TiffReader.readTiff(bytes).fileDirectory ?: return null
+    fun decode(bytes: ByteArray, requestedWidth: Int, requestedHeight: Int, pool: BitmapPool?, page: Int = 0): Bitmap? {
+        val pages = getPages(bytes)
+        val directory = pages.getOrNull(page) ?: pages.firstOrNull() ?: return null
         val width = directory.imageWidth.toInt()
         val height = directory.imageHeight.toInt()
         if (width <= 0 || height <= 0) {
@@ -342,7 +371,7 @@ class TiffStreamDecoder(private val pool: BitmapPool) : ResourceDecoder<InputStr
     }
 
     override fun decode(source: InputStream, width: Int, height: Int, options: Options): Resource<Bitmap>? {
-        val bitmap = TiffBitmapDecoder.decode(source.readBytes(), width, height, pool) ?: return null
+        val bitmap = TiffBitmapDecoder.decode(source.readBytes(), width, height, pool, options.get(TiffBitmapDecoder.PAGE) ?: 0) ?: return null
         return BitmapResource.obtain(bitmap, pool)
     }
 }
@@ -362,7 +391,7 @@ class TiffByteBufferDecoder(private val pool: BitmapPool) : ResourceDecoder<Byte
         val buffer = source.duplicate()
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
-        val bitmap = TiffBitmapDecoder.decode(bytes, width, height, pool) ?: return null
+        val bitmap = TiffBitmapDecoder.decode(bytes, width, height, pool, options.get(TiffBitmapDecoder.PAGE) ?: 0) ?: return null
         return BitmapResource.obtain(bitmap, pool)
     }
 }
