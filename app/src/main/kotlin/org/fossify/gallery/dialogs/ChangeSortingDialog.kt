@@ -4,6 +4,7 @@ import android.content.DialogInterface
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.extensions.beGoneIf
 import org.fossify.commons.extensions.beVisibleIf
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.isVisible
 import org.fossify.commons.extensions.setupDialogStuff
@@ -66,6 +67,12 @@ class ChangeSortingDialog(
             .setPositiveButton(org.fossify.commons.R.string.ok, this)
             .setNegativeButton(org.fossify.commons.R.string.cancel, null)
             .apply {
+                // let the dialog use more of the screen height, so it doesn't scroll with large font sizes
+                (this as? MaterialAlertDialogBuilder)?.apply {
+                    val inset = (24 * activity.resources.displayMetrics.density).toInt()
+                    setBackgroundInsetTop(inset)
+                    setBackgroundInsetBottom(inset)
+                }
                 activity.setupDialogStuff(binding.root, this, org.fossify.commons.R.string.sort_by)
             }
 
