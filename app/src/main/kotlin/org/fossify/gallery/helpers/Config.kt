@@ -437,9 +437,21 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(USE_RECYCLE_BIN, true)
         set(useRecycleBin) = prefs.edit().putBoolean(USE_RECYCLE_BIN, useRecycleBin).apply()
 
-    var bottomActions: Boolean
-        get() = prefs.getBoolean(BOTTOM_ACTIONS, true)
-        set(bottomActions) = prefs.edit().putBoolean(BOTTOM_ACTIONS, bottomActions).apply()
+    // where each photo viewer action goes, set in Settings > Actions
+    var viewerActions: ViewerActionsLayout
+        get() {
+            val value = prefs.getString(VIEWER_ACTIONS, null)
+            return if (value == null) {
+                ViewerActionsLayout.fromOldSettings(prefs.getBoolean(BOTTOM_ACTIONS, true), prefs.getInt(VISIBLE_BOTTOM_ACTIONS, DEFAULT_BOTTOM_ACTIONS))
+            } else {
+                ViewerActionsLayout.parse(value)
+            }
+        }
+        set(viewerActions) = prefs.edit().putString(VIEWER_ACTIONS, viewerActions.serialize()).apply()
+
+    // the bottom bar shows when it has at least one action
+    val bottomActions: Boolean
+        get() = viewerActions.visibleBottom.isNotEmpty()
 
     fun removeLastVideoPosition(path: String) {
         prefs.edit().remove("$LAST_VIDEO_POSITION_PREFIX${path.lowercase(Locale.getDefault())}").apply()
@@ -468,9 +480,8 @@ class Config(context: Context) : BaseConfig(context) {
             prefs.edit().putBoolean(REMEMBER_LAST_VIDEO_POSITION, rememberLastVideoPosition).apply()
         }
 
-    var visibleBottomActions: Int
-        get() = prefs.getInt(VISIBLE_BOTTOM_ACTIONS, DEFAULT_BOTTOM_ACTIONS)
-        set(visibleBottomActions) = prefs.edit().putInt(VISIBLE_BOTTOM_ACTIONS, visibleBottomActions).apply()
+    val visibleBottomActions: Int
+        get() = viewerActions.visibleBottom.fold(0) { flags, action -> flags or action.bottomFlag }
 
     // if a user hides a folder, then enables temporary hidden folder displaying, make sure we show it properly
     var everShownFolders: Set<String>

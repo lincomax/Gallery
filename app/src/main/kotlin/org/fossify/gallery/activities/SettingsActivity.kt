@@ -87,7 +87,6 @@ class SettingsActivity : SimpleActivity() {
         setupAllowDownGesture()
         setupAllowRotatingWithGestures()
         setupShowNotch()
-        setupBottomActions()
         setupFileThumbnailStyle()
         setupFolderThumbnailStyle()
         setupKeepLastModified()
@@ -689,25 +688,9 @@ class SettingsActivity : SimpleActivity() {
         }
     )
 
-    private fun setupBottomActions() {
-        binding.settingsBottomActionsCheckbox.isChecked = config.bottomActions
-        binding.settingsManageBottomActionsHolder.beVisibleIf(config.bottomActions)
-        binding.settingsBottomActionsCheckboxHolder.setOnClickListener {
-            binding.settingsBottomActionsCheckbox.toggle()
-            config.bottomActions = binding.settingsBottomActionsCheckbox.isChecked
-            binding.settingsManageBottomActionsHolder.beVisibleIf(config.bottomActions)
-        }
-    }
-
     private fun setupManageBottomActions() {
         binding.settingsManageBottomActionsHolder.setOnClickListener {
-            ManageBottomActionsDialog(this) {
-                if (config.visibleBottomActions == 0) {
-                    binding.settingsBottomActionsCheckboxHolder.callOnClick()
-                    config.bottomActions = false
-                    config.visibleBottomActions = DEFAULT_BOTTOM_ACTIONS
-                }
-            }
+            ManageViewerActionsDialog(this)
         }
     }
 
@@ -958,8 +941,7 @@ class SettingsActivity : SimpleActivity() {
                 put(DELETE_EMPTY_FOLDERS, config.deleteEmptyFolders)
                 put(KEEP_LAST_MODIFIED, config.keepLastModified)
                 put(SKIP_DELETE_CONFIRMATION, config.skipDeleteConfirmation)
-                put(BOTTOM_ACTIONS, config.bottomActions)
-                put(VISIBLE_BOTTOM_ACTIONS, config.visibleBottomActions)
+                put(VIEWER_ACTIONS, config.viewerActions.serialize())
                 put(USE_RECYCLE_BIN, config.useRecycleBin)
                 put(SHOW_RECYCLE_BIN_AT_FOLDERS, config.showRecycleBinAtFolders)
                 put(SHOW_RECYCLE_BIN_LAST, config.showRecycleBinLast)
@@ -1112,8 +1094,7 @@ class SettingsActivity : SimpleActivity() {
                 DELETE_EMPTY_FOLDERS -> config.deleteEmptyFolders = value.toBoolean()
                 KEEP_LAST_MODIFIED -> config.keepLastModified = value.toBoolean()
                 SKIP_DELETE_CONFIRMATION -> config.skipDeleteConfirmation = value.toBoolean()
-                BOTTOM_ACTIONS -> config.bottomActions = value.toBoolean()
-                VISIBLE_BOTTOM_ACTIONS -> config.visibleBottomActions = value.toInt()
+                VIEWER_ACTIONS -> config.viewerActions = ViewerActionsLayout.parse(value.toString())
                 USE_RECYCLE_BIN -> config.useRecycleBin = value.toBoolean()
                 SHOW_RECYCLE_BIN_AT_FOLDERS -> config.showRecycleBinAtFolders = value.toBoolean()
                 SHOW_RECYCLE_BIN_LAST -> config.showRecycleBinLast = value.toBoolean()

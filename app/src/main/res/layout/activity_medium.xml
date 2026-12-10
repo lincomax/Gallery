@@ -12,7 +12,7 @@
 
     <include
         android:id="@+id/bottom_actions"
-        layout="@layout/bottom_actions" />
+        layout="@layout/viewer_bottom_actions" />
 
     <ImageView
         android:id="@+id/top_shadow"
@@ -37,7 +37,6 @@
             android:id="@+id/medium_viewer_toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            app:menu="@menu/menu_viewpager"
             app:navigationIcon="@drawable/ic_arrow_left_vector" />
 
     </com.google.android.material.appbar.AppBarLayout>

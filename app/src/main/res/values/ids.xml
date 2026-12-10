@@ -1,4 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="properties_date_taken" type="id" />
+
+    <!-- photo viewer menu, built in code from the action layout -->
+    <item name="menu_save_as" type="id" />
+    <item name="menu_delete" type="id" />
+    <item name="menu_share" type="id" />
+    <item name="menu_rotate" type="id" />
+    <item name="menu_rotate_right" type="id" />
+    <item name="menu_rotate_left" type="id" />
+    <item name="menu_rotate_one_eighty" type="id" />
+    <item name="menu_properties" type="id" />
+    <item name="menu_rename" type="id" />
+    <item name="menu_hide" type="id" />
+    <item name="menu_unhide" type="id" />
+    <item name="menu_copy_to_clipboard" type="id" />
+    <item name="menu_copy_to" type="id" />
+    <item name="menu_move_to" type="id" />
+    <item name="menu_create_shortcut" type="id" />
+    <item name="menu_open_with" type="id" />
+    <item name="menu_set_as" type="id" />
+    <item name="menu_edit" type="id" />
+    <item name="menu_add_to_favorites" type="id" />
+    <item name="menu_remove_from_favorites" type="id" />
+    <item name="menu_restore_file" type="id" />
+    <item name="menu_change_orientation" type="id" />
+    <item name="menu_force_portrait" type="id" />
+    <item name="menu_force_landscape" type="id" />
+    <item name="menu_force_landscape_reverse" type="id" />
+    <item name="menu_default_orientation" type="id" />
+    <item name="menu_print" type="id" />
+    <item name="menu_resize" type="id" />
+    <item name="menu_show_on_map" type="id" />
+    <item name="menu_slideshow" type="id" />
+    <item name="menu_settings" type="id" />
 </resources>

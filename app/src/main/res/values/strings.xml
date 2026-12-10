@@ -245,10 +245,15 @@
     <string name="thumbnails">Thumbnails</string>
     <string name="fullscreen_media">Fullscreen media</string>
     <string name="extended_details">Extended details</string>
-    <string name="bottom_actions">Bottom actions</string>
+    <string name="bottom_actions">Actions</string>
 
     <!-- Bottom actions -->
-    <string name="manage_bottom_actions">Manage visible bottom actions</string>
+    <string name="manage_bottom_actions">Manage action visibility and location</string>
+    <string name="actions_top_bar">Top bar</string>
+    <string name="actions_bottom_bar">Bottom bar</string>
+    <string name="actions_menu">Menu</string>
+    <string name="reset_to_default">Reset to default</string>
+    <string name="reset_actions_confirmation">Reset all actions to their default visibility and location?</string>
     <string name="toggle_favorite">Toggle favorite</string>
     <string name="toggle_file_visibility">Toggle file visibility</string>
 

@@ -22,10 +22,12 @@ import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.Handler
 import android.provider.MediaStore
+import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.core.graphics.drawable.toDrawable
 import androidx.exifinterface.media.ExifInterface
@@ -93,6 +95,8 @@ import org.fossify.commons.helpers.isRPlus
 import org.fossify.commons.models.FileDirItem
 import org.fossify.gallery.BuildConfig
 import org.fossify.gallery.R
+import org.fossify.gallery.helpers.ViewerAction
+import org.fossify.gallery.helpers.ViewerActionsLayout
 import org.fossify.gallery.adapters.MyPagerAdapter
 import org.fossify.gallery.asynctasks.GetMediaAsynctask
 import org.fossify.gallery.databinding.ActivityMediumBinding
@@ -130,21 +134,6 @@ import org.fossify.gallery.extensions.isGalleryMediaFile
 import org.fossify.gallery.fragments.PhotoFragment
 import org.fossify.gallery.fragments.VideoFragment
 import org.fossify.gallery.fragments.ViewPagerFragment
-import org.fossify.gallery.helpers.BOTTOM_ACTION_CHANGE_ORIENTATION
-import org.fossify.gallery.helpers.BOTTOM_ACTION_COPY
-import org.fossify.gallery.helpers.BOTTOM_ACTION_DELETE
-import org.fossify.gallery.helpers.BOTTOM_ACTION_EDIT
-import org.fossify.gallery.helpers.BOTTOM_ACTION_MOVE
-import org.fossify.gallery.helpers.BOTTOM_ACTION_PROPERTIES
-import org.fossify.gallery.helpers.BOTTOM_ACTION_RENAME
-import org.fossify.gallery.helpers.BOTTOM_ACTION_RESIZE
-import org.fossify.gallery.helpers.BOTTOM_ACTION_ROTATE
-import org.fossify.gallery.helpers.BOTTOM_ACTION_SET_AS
-import org.fossify.gallery.helpers.BOTTOM_ACTION_SHARE
-import org.fossify.gallery.helpers.BOTTOM_ACTION_SHOW_ON_MAP
-import org.fossify.gallery.helpers.BOTTOM_ACTION_SLIDESHOW
-import org.fossify.gallery.helpers.BOTTOM_ACTION_TOGGLE_FAVORITE
-import org.fossify.gallery.helpers.BOTTOM_ACTION_TOGGLE_VISIBILITY
 import org.fossify.gallery.helpers.ColorModeHelper
 import org.fossify.gallery.helpers.DefaultPageTransformer
 import org.fossify.gallery.helpers.FadePageTransformer
@@ -288,57 +277,112 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     fun refreshMenuItems() {
         val currentMedium = getCurrentMedium() ?: return
         currentMedium.isFavorite = mFavoritePaths.contains(currentMedium.path)
-        val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
 
         runOnUiThread {
             val rotationDegrees = getCurrentPhotoFragment()?.mCurrentRotationDegrees ?: 0
+            val actions = config.viewerActions
+            buildToolbarMenu(actions)
             binding.mediumViewerToolbar.menu.apply {
-                findItem(R.id.menu_show_on_map).isVisible = visibleBottomActions and BOTTOM_ACTION_SHOW_ON_MAP == 0
-                findItem(R.id.menu_slideshow).isVisible = visibleBottomActions and BOTTOM_ACTION_SLIDESHOW == 0
-                findItem(R.id.menu_properties).isVisible = visibleBottomActions and BOTTOM_ACTION_PROPERTIES == 0
-                findItem(R.id.menu_delete).isVisible = visibleBottomActions and BOTTOM_ACTION_DELETE == 0
-                findItem(R.id.menu_share).isVisible = visibleBottomActions and BOTTOM_ACTION_SHARE == 0
-                findItem(R.id.menu_edit).isVisible = visibleBottomActions and BOTTOM_ACTION_EDIT == 0 && !currentMedium.isSVG()
-                findItem(R.id.menu_rename).isVisible = visibleBottomActions and BOTTOM_ACTION_RENAME == 0 && !currentMedium.getIsInRecycleBin()
-                findItem(R.id.menu_rotate).isVisible = currentMedium.isImage() && visibleBottomActions and BOTTOM_ACTION_ROTATE == 0
-                findItem(R.id.menu_set_as).isVisible = visibleBottomActions and BOTTOM_ACTION_SET_AS == 0
-                findItem(R.id.menu_copy_to_clipboard).isVisible = currentMedium.isImage()
-                findItem(R.id.menu_copy_to).isVisible = visibleBottomActions and BOTTOM_ACTION_COPY == 0
-                findItem(R.id.menu_move_to).isVisible = visibleBottomActions and BOTTOM_ACTION_MOVE == 0
                 findItem(R.id.menu_save_as).isVisible = rotationDegrees != 0
-                findItem(R.id.menu_print).isVisible = currentMedium.isImage() || currentMedium.isRaw()
-                findItem(R.id.menu_resize).isVisible = visibleBottomActions and BOTTOM_ACTION_RESIZE == 0 && currentMedium.isImage()
-                findItem(R.id.menu_hide).isVisible =
-                    (!isRPlus() || isExternalStorageManager()) && !currentMedium.isHidden() && visibleBottomActions and BOTTOM_ACTION_TOGGLE_VISIBILITY == 0 && !currentMedium.getIsInRecycleBin()
+                for (action in ViewerAction.entries) {
+                    val isShown = actions.isInToolbar(action) && isActionAvailable(action, currentMedium, rotationDegrees)
+                    when (action) {
+                        ViewerAction.FAVORITE -> {
+                            findItem(R.id.menu_add_to_favorites).isVisible = isShown && !currentMedium.isFavorite
+                            findItem(R.id.menu_remove_from_favorites).isVisible = isShown && currentMedium.isFavorite
+                        }
 
-                findItem(R.id.menu_unhide).isVisible =
-                    (!isRPlus() || isExternalStorageManager()) && currentMedium.isHidden() && visibleBottomActions and BOTTOM_ACTION_TOGGLE_VISIBILITY == 0 && !currentMedium.getIsInRecycleBin()
+                        ViewerAction.TOGGLE_VISIBILITY -> {
+                            findItem(R.id.menu_hide).isVisible = isShown && !currentMedium.isHidden()
+                            findItem(R.id.menu_unhide).isVisible = isShown && currentMedium.isHidden()
+                        }
 
-                findItem(R.id.menu_add_to_favorites).isVisible =
-                    !currentMedium.isFavorite && visibleBottomActions and BOTTOM_ACTION_TOGGLE_FAVORITE == 0 && !currentMedium.getIsInRecycleBin()
+                        else -> findItem(action.menuId).isVisible = isShown
+                    }
+                }
 
-                findItem(R.id.menu_remove_from_favorites).isVisible =
-                    currentMedium.isFavorite && visibleBottomActions and BOTTOM_ACTION_TOGGLE_FAVORITE == 0 && !currentMedium.getIsInRecycleBin()
-
-                findItem(R.id.menu_restore_file).isVisible = currentMedium.path.startsWith(recycleBinPath)
-                findItem(R.id.menu_create_shortcut).isVisible = true
-                findItem(R.id.menu_change_orientation).isVisible = rotationDegrees == 0 && visibleBottomActions and BOTTOM_ACTION_CHANGE_ORIENTATION == 0
-
+                // a rotated image shows Rotate in the top bar next to Save as, like upstream
                 findItem(R.id.menu_rotate).setShowAsAction(
-                    if (rotationDegrees != 0) {
+                    if (rotationDegrees != 0 || ViewerAction.ROTATE in actions.top) {
                         MenuItem.SHOW_AS_ACTION_ALWAYS
                     } else {
-                        MenuItem.SHOW_AS_ACTION_IF_ROOM
+                        MenuItem.SHOW_AS_ACTION_NEVER
                     }
                 )
             }
 
             updateMotionButton()
+            updateBottomActionIcons(currentMedium)
+        }
+    }
 
-            if (visibleBottomActions != 0) {
-                updateBottomActionIcons(currentMedium)
+    // when an action can be used on the current file, wherever it is placed
+    private fun isActionAvailable(action: ViewerAction, medium: Medium, rotationDegrees: Int = 0) = when (action) {
+        ViewerAction.FAVORITE, ViewerAction.RENAME -> !medium.getIsInRecycleBin()
+        ViewerAction.EDIT -> !medium.isSVG()
+        ViewerAction.ROTATE, ViewerAction.RESIZE, ViewerAction.COPY_TO_CLIPBOARD -> medium.isImage()
+        ViewerAction.TOGGLE_VISIBILITY -> (!isRPlus() || isExternalStorageManager()) && !medium.getIsInRecycleBin()
+        ViewerAction.PRINT -> medium.isImage() || medium.isRaw()
+        ViewerAction.RESTORE -> medium.path.startsWith(recycleBinPath)
+        ViewerAction.CHANGE_ORIENTATION -> rotationDegrees == 0
+        else -> true
+    }
+
+    // the menu follows the order set in Settings: top bar actions first, then the 3 dot menu, bottom bar and hidden ones stay invisible
+    private var mBuiltToolbarActions: ViewerActionsLayout? = null
+
+    private fun buildToolbarMenu(actions: ViewerActionsLayout) {
+        if (actions == mBuiltToolbarActions) {
+            return
+        }
+
+        mBuiltToolbarActions = actions
+        val menu = binding.mediumViewerToolbar.menu
+        menu.clear()
+        menu.add(Menu.NONE, R.id.menu_save_as, 0, org.fossify.commons.R.string.save_as).apply {
+            setIcon(org.fossify.commons.R.drawable.ic_check_vector)
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            isVisible = false
+        }
+
+        var order = 1
+        for (action in actions.top + actions.menu + actions.bottom) {
+            val showAsAction = if (action in actions.top) MenuItem.SHOW_AS_ACTION_ALWAYS else MenuItem.SHOW_AS_ACTION_NEVER
+            when (action) {
+                ViewerAction.ROTATE -> menu.addSubMenu(Menu.NONE, R.id.menu_rotate, order++, R.string.rotate).apply {
+                    item.setIcon(action.icon).setShowAsAction(showAsAction)
+                    add(Menu.NONE, R.id.menu_rotate_right, 0, R.string.rotate_right)
+                    add(Menu.NONE, R.id.menu_rotate_left, 1, R.string.rotate_left)
+                    add(Menu.NONE, R.id.menu_rotate_one_eighty, 2, R.string.rotate_one_eighty)
+                }
+
+                ViewerAction.CHANGE_ORIENTATION -> menu.addSubMenu(Menu.NONE, R.id.menu_change_orientation, order++, R.string.change_orientation).apply {
+                    item.setIcon(action.icon).setShowAsAction(showAsAction)
+                    add(Menu.NONE, R.id.menu_force_portrait, 0, R.string.force_portrait)
+                    add(Menu.NONE, R.id.menu_force_landscape, 1, R.string.force_landscape)
+                    add(Menu.NONE, R.id.menu_force_landscape_reverse, 2, R.string.force_landscape_reverse)
+                    add(Menu.NONE, R.id.menu_default_orientation, 3, R.string.use_default_orientation)
+                }
+
+                ViewerAction.FAVORITE -> {
+                    menu.add(Menu.NONE, R.id.menu_add_to_favorites, order++, org.fossify.commons.R.string.add_to_favorites)
+                        .setIcon(org.fossify.commons.R.drawable.ic_star_outline_vector).setShowAsAction(showAsAction)
+                    menu.add(Menu.NONE, R.id.menu_remove_from_favorites, order++, org.fossify.commons.R.string.remove_from_favorites)
+                        .setIcon(org.fossify.commons.R.drawable.ic_star_vector).setShowAsAction(showAsAction)
+                }
+
+                ViewerAction.TOGGLE_VISIBILITY -> {
+                    menu.add(Menu.NONE, R.id.menu_hide, order++, org.fossify.commons.R.string.hide)
+                        .setIcon(org.fossify.commons.R.drawable.ic_hide_vector).setShowAsAction(showAsAction)
+                    menu.add(Menu.NONE, R.id.menu_unhide, order++, org.fossify.commons.R.string.unhide)
+                        .setIcon(org.fossify.commons.R.drawable.ic_unhide_vector).setShowAsAction(showAsAction)
+                }
+
+                else -> menu.add(Menu.NONE, action.menuId, order++, action.title).setIcon(action.icon).setShowAsAction(showAsAction)
             }
         }
+
+        updateMenuItemColors(menu, forceWhiteIcons = true)
     }
 
     private fun setupOptionsMenu() {
@@ -348,51 +392,55 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             navigationIcon = resources.getColoredDrawableWithColor(org.fossify.commons.R.drawable.ic_arrow_left_vector, Color.WHITE)
         }
 
-        updateMenuItemColors(binding.mediumViewerToolbar.menu, forceWhiteIcons = true)
+        buildToolbarMenu(config.viewerActions)
         binding.motionButton.setOnClickListener { toggleMotion() }
         binding.mediumViewerToolbar.setOnMenuItemClickListener { menuItem ->
             if (getCurrentMedium() == null) {
                 return@setOnMenuItemClickListener true
             }
 
-            when (menuItem.itemId) {
-                R.id.menu_set_as -> setAs(getCurrentPath())
-                R.id.menu_slideshow -> initSlideshow()
-                R.id.menu_copy_to -> checkMediaManagementAndCopy(true)
-                R.id.menu_move_to -> moveFileTo()
-                R.id.menu_open_with -> openPath(getCurrentPath(), true)
-                R.id.menu_hide -> toggleFileVisibility(true)
-                R.id.menu_unhide -> toggleFileVisibility(false)
-                R.id.menu_share -> shareMediumPath(getCurrentPath())
-                R.id.menu_delete -> checkDeleteConfirmation()
-                R.id.menu_rename -> checkMediaManagementAndRename()
-                R.id.menu_print -> printFile()
-                R.id.menu_edit -> openEditor(getCurrentPath())
-                R.id.menu_properties -> showProperties()
-                R.id.menu_show_on_map -> showFileOnMap(getCurrentPath())
-                R.id.menu_rotate_right -> rotateImage(90)
-                R.id.menu_rotate_left -> rotateImage(-90)
-                R.id.menu_rotate_one_eighty -> rotateImage(180)
-                R.id.menu_add_to_favorites -> toggleFavorite()
-                R.id.menu_remove_from_favorites -> toggleFavorite()
-                R.id.menu_restore_file -> restoreFile()
-                R.id.menu_force_portrait -> toggleOrientation(SCREEN_ORIENTATION_PORTRAIT)
-                R.id.menu_force_landscape -> toggleOrientation(SCREEN_ORIENTATION_LANDSCAPE)
-                R.id.menu_force_landscape_reverse -> toggleOrientation(SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
-                R.id.menu_default_orientation -> toggleOrientation(SCREEN_ORIENTATION_UNSPECIFIED)
-                R.id.menu_save_as -> saveImageAs()
-                R.id.menu_create_shortcut -> createShortcut()
-                R.id.menu_resize -> resizeImage()
-                R.id.menu_settings -> launchSettings()
-                R.id.menu_copy_to_clipboard -> copyImageToClipboard()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
+            handleMenuItem(menuItem.itemId)
         }
 
         binding.mediumViewerToolbar.setNavigationOnClickListener {
             finish()
         }
+    }
+
+    private fun handleMenuItem(itemId: Int): Boolean {
+        when (itemId) {
+            R.id.menu_set_as -> setAs(getCurrentPath())
+            R.id.menu_slideshow -> initSlideshow()
+            R.id.menu_copy_to -> checkMediaManagementAndCopy(true)
+            R.id.menu_move_to -> moveFileTo()
+            R.id.menu_open_with -> openPath(getCurrentPath(), true)
+            R.id.menu_hide -> toggleFileVisibility(true)
+            R.id.menu_unhide -> toggleFileVisibility(false)
+            R.id.menu_share -> shareMediumPath(getCurrentPath())
+            R.id.menu_delete -> checkDeleteConfirmation()
+            R.id.menu_rename -> checkMediaManagementAndRename()
+            R.id.menu_print -> printFile()
+            R.id.menu_edit -> openEditor(getCurrentPath())
+            R.id.menu_properties -> showProperties()
+            R.id.menu_show_on_map -> showFileOnMap(getCurrentPath())
+            R.id.menu_rotate_right -> rotateImage(90)
+            R.id.menu_rotate_left -> rotateImage(-90)
+            R.id.menu_rotate_one_eighty -> rotateImage(180)
+            R.id.menu_add_to_favorites -> toggleFavorite()
+            R.id.menu_remove_from_favorites -> toggleFavorite()
+            R.id.menu_restore_file -> restoreFile()
+            R.id.menu_force_portrait -> toggleOrientation(SCREEN_ORIENTATION_PORTRAIT)
+            R.id.menu_force_landscape -> toggleOrientation(SCREEN_ORIENTATION_LANDSCAPE)
+            R.id.menu_force_landscape_reverse -> toggleOrientation(SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
+            R.id.menu_default_orientation -> toggleOrientation(SCREEN_ORIENTATION_UNSPECIFIED)
+            R.id.menu_save_as -> saveImageAs()
+            R.id.menu_create_shortcut -> createShortcut()
+            R.id.menu_resize -> resizeImage()
+            R.id.menu_settings -> launchSettings()
+            R.id.menu_copy_to_clipboard -> copyImageToClipboard()
+            else -> return false
+        }
+        return true
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
@@ -961,119 +1009,59 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     }
 
     private fun initBottomActionsLayout() {
-        if (config.bottomActions) {
-            binding.bottomActions.root.beVisible()
-        } else {
-            binding.bottomActions.root.beGone()
+        binding.bottomActions.root.beVisibleIf(config.bottomActions)
+    }
+
+    // the bottom bar shows the actions placed there in Settings, left to right
+    private val mBottomButtons = LinkedHashMap<ViewerAction, ImageView>()
+
+    private fun initBottomActionButtons() {
+        val row = binding.bottomActions.bottomActionsRow
+        row.removeAllViews()
+        mBottomButtons.clear()
+        for (action in config.viewerActions.visibleBottom) {
+            val button = layoutInflater.inflate(R.layout.viewer_bottom_action_button, row, false) as ImageView
+            button.setImageResource(action.icon)
+            button.applyColorFilter(Color.WHITE)
+            button.contentDescription = getString(action.title)
+            button.setOnLongClickListener { toast(getBottomActionTitle(action)); true }
+            button.setOnClickListener { onBottomActionClicked(action) }
+            row.addView(button)
+            mBottomButtons[action] = button
+        }
+
+        updateBottomActionIcons(getCurrentMedium())
+    }
+
+    private fun getBottomActionTitle(action: ViewerAction): String {
+        val medium = getCurrentMedium()
+        return when (action) {
+            ViewerAction.TOGGLE_VISIBILITY -> getString(if (medium?.isHidden() == true) org.fossify.commons.R.string.unhide else org.fossify.commons.R.string.hide)
+            else -> getString(action.title)
         }
     }
 
-    private fun initBottomActionButtons() {
-        val currentMedium = getCurrentMedium()
-        val visibleBottomActions = if (config.bottomActions) config.visibleBottomActions else 0
-        binding.bottomActions.bottomFavorite.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_TOGGLE_FAVORITE != 0 && currentMedium?.getIsInRecycleBin() == false)
-        binding.bottomActions.bottomFavorite.setOnLongClickListener { toast(R.string.toggle_favorite); true }
-        binding.bottomActions.bottomFavorite.setOnClickListener {
-            toggleFavorite()
-        }
-
-        binding.bottomActions.bottomEdit.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_EDIT != 0 && currentMedium?.isSVG() == false)
-        binding.bottomActions.bottomEdit.setOnLongClickListener { toast(R.string.edit); true }
-        binding.bottomActions.bottomEdit.setOnClickListener {
-            openEditor(getCurrentPath())
-        }
-
-        binding.bottomActions.bottomShare.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_SHARE != 0)
-        binding.bottomActions.bottomShare.setOnLongClickListener { toast(org.fossify.commons.R.string.share); true }
-        binding.bottomActions.bottomShare.setOnClickListener {
-            shareMediumPath(getCurrentPath())
-        }
-
-        binding.bottomActions.bottomDelete.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_DELETE != 0)
-        binding.bottomActions.bottomDelete.setOnLongClickListener { toast(org.fossify.commons.R.string.delete); true }
-        binding.bottomActions.bottomDelete.setOnClickListener {
-            checkDeleteConfirmation()
-        }
-
-        binding.bottomActions.bottomRotate.beVisibleIf(config.visibleBottomActions and BOTTOM_ACTION_ROTATE != 0 && getCurrentMedium()?.isImage() == true)
-        binding.bottomActions.bottomRotate.setOnLongClickListener { toast(R.string.rotate); true }
-        binding.bottomActions.bottomRotate.setOnClickListener {
-            rotateImage(90)
-        }
-
-        binding.bottomActions.bottomProperties.applyColorFilter(Color.WHITE)
-        binding.bottomActions.bottomProperties.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_PROPERTIES != 0)
-        binding.bottomActions.bottomProperties.setOnLongClickListener { toast(org.fossify.commons.R.string.properties); true }
-        binding.bottomActions.bottomProperties.setOnClickListener {
-            showProperties()
-        }
-
-        binding.bottomActions.bottomChangeOrientation.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_CHANGE_ORIENTATION != 0)
-        binding.bottomActions.bottomChangeOrientation.setOnLongClickListener { toast(R.string.change_orientation); true }
-        binding.bottomActions.bottomChangeOrientation.setOnClickListener {
-            requestedOrientation = when (requestedOrientation) {
-                SCREEN_ORIENTATION_PORTRAIT -> SCREEN_ORIENTATION_LANDSCAPE
-                SCREEN_ORIENTATION_LANDSCAPE -> SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-                SCREEN_ORIENTATION_REVERSE_LANDSCAPE -> SCREEN_ORIENTATION_UNSPECIFIED
-                else -> SCREEN_ORIENTATION_PORTRAIT
+    private fun onBottomActionClicked(action: ViewerAction) {
+        val medium = getCurrentMedium() ?: return
+        when (action) {
+            ViewerAction.ROTATE -> rotateImage(90)
+            ViewerAction.FAVORITE -> toggleFavorite()
+            ViewerAction.TOGGLE_VISIBILITY -> toggleFileVisibility(!medium.isHidden()) {
+                updateBottomActionIcons(getCurrentMedium())
             }
-            mIsOrientationLocked = requestedOrientation != SCREEN_ORIENTATION_UNSPECIFIED
-            updateBottomActionIcons(currentMedium)
-        }
 
-        binding.bottomActions.bottomSlideshow.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_SLIDESHOW != 0)
-        binding.bottomActions.bottomSlideshow.setOnLongClickListener { toast(R.string.slideshow); true }
-        binding.bottomActions.bottomSlideshow.setOnClickListener {
-            initSlideshow()
-        }
-
-        binding.bottomActions.bottomShowOnMap.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_SHOW_ON_MAP != 0)
-        binding.bottomActions.bottomShowOnMap.setOnLongClickListener { toast(R.string.show_on_map); true }
-        binding.bottomActions.bottomShowOnMap.setOnClickListener {
-            showFileOnMap(getCurrentPath())
-        }
-
-        binding.bottomActions.bottomToggleFileVisibility.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_TOGGLE_VISIBILITY != 0)
-        binding.bottomActions.bottomToggleFileVisibility.setOnLongClickListener {
-            toast(if (currentMedium?.isHidden() == true) org.fossify.commons.R.string.unhide else org.fossify.commons.R.string.hide); true
-        }
-
-        binding.bottomActions.bottomToggleFileVisibility.setOnClickListener {
-            currentMedium?.apply {
-                toggleFileVisibility(!isHidden()) {
-                    updateBottomActionIcons(currentMedium)
+            ViewerAction.CHANGE_ORIENTATION -> {
+                requestedOrientation = when (requestedOrientation) {
+                    SCREEN_ORIENTATION_PORTRAIT -> SCREEN_ORIENTATION_LANDSCAPE
+                    SCREEN_ORIENTATION_LANDSCAPE -> SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                    SCREEN_ORIENTATION_REVERSE_LANDSCAPE -> SCREEN_ORIENTATION_UNSPECIFIED
+                    else -> SCREEN_ORIENTATION_PORTRAIT
                 }
+                mIsOrientationLocked = requestedOrientation != SCREEN_ORIENTATION_UNSPECIFIED
+                updateBottomActionIcons(medium)
             }
-        }
 
-        binding.bottomActions.bottomRename.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_RENAME != 0 && currentMedium?.getIsInRecycleBin() == false)
-        binding.bottomActions.bottomRename.setOnLongClickListener { toast(org.fossify.commons.R.string.rename); true }
-        binding.bottomActions.bottomRename.setOnClickListener {
-            checkMediaManagementAndRename()
-        }
-
-        binding.bottomActions.bottomSetAs.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_SET_AS != 0)
-        binding.bottomActions.bottomSetAs.setOnLongClickListener { toast(org.fossify.commons.R.string.set_as); true }
-        binding.bottomActions.bottomSetAs.setOnClickListener {
-            setAs(getCurrentPath())
-        }
-
-        binding.bottomActions.bottomCopy.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_COPY != 0)
-        binding.bottomActions.bottomCopy.setOnLongClickListener { toast(org.fossify.commons.R.string.copy); true }
-        binding.bottomActions.bottomCopy.setOnClickListener {
-            checkMediaManagementAndCopy(true)
-        }
-
-        binding.bottomActions.bottomMove.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_MOVE != 0)
-        binding.bottomActions.bottomMove.setOnLongClickListener { toast(org.fossify.commons.R.string.move); true }
-        binding.bottomActions.bottomMove.setOnClickListener {
-            moveFileTo()
-        }
-
-        binding.bottomActions.bottomResize.beVisibleIf(visibleBottomActions and BOTTOM_ACTION_RESIZE != 0 && currentMedium?.isImage() == true)
-        binding.bottomActions.bottomResize.setOnLongClickListener { toast(org.fossify.commons.R.string.resize); true }
-        binding.bottomActions.bottomResize.setOnClickListener {
-            resizeImage()
+            else -> handleMenuItem(action.menuId)
         }
     }
 
@@ -1082,17 +1070,21 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             return
         }
 
-        val favoriteIcon =
-            if (medium.isFavorite) org.fossify.commons.R.drawable.ic_star_vector else org.fossify.commons.R.drawable.ic_star_outline_vector
-        binding.bottomActions.bottomFavorite.setImageResource(favoriteIcon)
+        val rotationDegrees = getCurrentPhotoFragment()?.mCurrentRotationDegrees ?: 0
+        for ((action, button) in mBottomButtons) {
+            button.beVisibleIf(isActionAvailable(action, medium, rotationDegrees))
+            val icon = when (action) {
+                ViewerAction.FAVORITE -> if (medium.isFavorite) org.fossify.commons.R.drawable.ic_star_vector else org.fossify.commons.R.drawable.ic_star_outline_vector
+                ViewerAction.TOGGLE_VISIBILITY -> if (medium.isHidden()) org.fossify.commons.R.drawable.ic_unhide_vector else org.fossify.commons.R.drawable.ic_hide_vector
+                ViewerAction.CHANGE_ORIENTATION -> getChangeOrientationIcon()
+                else -> null
+            }
 
-        val hideIcon =
-            if (medium.isHidden()) org.fossify.commons.R.drawable.ic_unhide_vector else org.fossify.commons.R.drawable.ic_hide_vector
-        binding.bottomActions.bottomToggleFileVisibility.setImageResource(hideIcon)
-
-        binding.bottomActions.bottomRotate.beVisibleIf(config.visibleBottomActions and BOTTOM_ACTION_ROTATE != 0 && getCurrentMedium()?.isImage() == true)
-        binding.bottomActions.bottomEdit.beVisibleIf(config.visibleBottomActions and BOTTOM_ACTION_EDIT != 0 && !medium.isSVG())
-        binding.bottomActions.bottomChangeOrientation.setImageResource(getChangeOrientationIcon())
+            if (icon != null) {
+                button.setImageResource(icon)
+                button.applyColorFilter(Color.WHITE)
+            }
+        }
     }
 
     private fun toggleFavorite() {
@@ -1512,11 +1504,13 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             (it as MyPagerAdapter).toggleFullscreen(mIsFullScreen)
             val newAlpha = if (mIsFullScreen) 0f else 1f
             binding.topShadow.animate().alpha(newAlpha).start()
-            binding.bottomActions.root.animate().alpha(newAlpha).withStartAction {
-                binding.bottomActions.root.beVisible()
-            }.withEndAction {
-                binding.bottomActions.root.beVisibleIf(newAlpha == 1f)
-            }.start()
+            if (config.bottomActions) {
+                binding.bottomActions.root.animate().alpha(newAlpha).withStartAction {
+                    binding.bottomActions.root.beVisible()
+                }.withEndAction {
+                    binding.bottomActions.root.beVisibleIf(newAlpha == 1f)
+                }.start()
+            }
 
             if (getCurrentPhotoFragment()?.isMotionPhoto == true) {
                 binding.motionButton.animate().alpha(newAlpha).withStartAction {
