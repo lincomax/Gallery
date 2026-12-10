@@ -3,7 +3,9 @@ package org.fossify.gallery.dialogs
 import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
+import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import org.fossify.commons.activities.BaseSimpleActivity
@@ -53,7 +55,12 @@ class ManageViewerActionsDialog(val activity: BaseSimpleActivity, val callback: 
             .setPositiveButton(CommonsR.string.ok) { _, _ -> save() }
             .setNegativeButton(CommonsR.string.cancel, null)
             .apply {
-                activity.setupDialogStuff(binding.root, this)
+                activity.setupDialogStuff(binding.root, this) { alertDialog ->
+                    // a shorter footer leaves more room for the list
+                    (alertDialog.getButton(AlertDialog.BUTTON_POSITIVE)?.parent as? View)?.apply {
+                        setPadding(paddingLeft, 0, paddingRight, resources.getDimensionPixelSize(CommonsR.dimen.small_margin))
+                    }
+                }
             }
     }
 
