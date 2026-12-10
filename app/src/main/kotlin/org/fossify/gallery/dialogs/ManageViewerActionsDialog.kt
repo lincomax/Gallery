@@ -94,6 +94,8 @@ class ManageViewerActionsDialog(val activity: BaseSimpleActivity, val callback: 
 
     private fun bottomHeaderIndex() = rows.indexOfFirst { it is Row.Header && it.title == R.string.actions_bottom_bar }
 
+    private fun menuHeaderIndex() = rows.indexOfFirst { it is Row.Header && it.title == R.string.actions_menu }
+
     // the top bar holds at most 2 shown actions, the lowest ones get pushed down into the bottom bar
     private fun limitTopBar() {
         while (true) {
@@ -201,7 +203,13 @@ class ManageViewerActionsDialog(val activity: BaseSimpleActivity, val callback: 
                 return false
             }
 
-            val row = rows.removeAt(from)
+            // menu only actions can't leave the menu section
+            val row = rows[from]
+            if (row is Row.Action && row.action.menuOnly && to <= menuHeaderIndex()) {
+                return false
+            }
+
+            rows.removeAt(from)
             rows.add(to, row)
             adapter.notifyItemMoved(from, to)
             return true

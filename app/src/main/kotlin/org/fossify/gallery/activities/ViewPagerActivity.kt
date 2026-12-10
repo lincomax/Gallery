@@ -378,7 +378,12 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                         .setIcon(org.fossify.commons.R.drawable.ic_unhide_vector).setShowAsAction(showAsAction)
                 }
 
-                else -> menu.add(Menu.NONE, action.menuId, order++, action.title).setIcon(action.icon).setShowAsAction(showAsAction)
+                else -> menu.add(Menu.NONE, action.menuId, order++, action.title).apply {
+                    if (action.icon != 0) {
+                        setIcon(action.icon)
+                    }
+                    setShowAsAction(showAsAction)
+                }
             }
         }
 

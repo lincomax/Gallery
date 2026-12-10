@@ -5,30 +5,30 @@ import org.fossify.commons.R as CommonsR
 
 /**
  * Actions of the photo viewer. Each one can be placed in the top bar, the bottom bar or the 3 dot menu, or be hidden.
- * Listed in the order of the upstream 3 dot menu.
+ * Listed in the order of the upstream 3 dot menu. Menu only actions always stay in the 3 dot menu.
  */
-enum class ViewerAction(val key: String, val menuId: Int, val title: Int, val icon: Int, val bottomFlag: Int = 0) {
+enum class ViewerAction(val key: String, val menuId: Int, val title: Int, val icon: Int, val bottomFlag: Int = 0, val menuOnly: Boolean = false) {
     DELETE("delete", R.id.menu_delete, CommonsR.string.delete, CommonsR.drawable.ic_delete_vector, BOTTOM_ACTION_DELETE),
     SHARE("share", R.id.menu_share, CommonsR.string.share, CommonsR.drawable.ic_share_vector, BOTTOM_ACTION_SHARE),
     ROTATE("rotate", R.id.menu_rotate, R.string.rotate, R.drawable.ic_rotate_right_vector, BOTTOM_ACTION_ROTATE),
     PROPERTIES("properties", R.id.menu_properties, CommonsR.string.properties, CommonsR.drawable.ic_info_vector, BOTTOM_ACTION_PROPERTIES),
     RENAME("rename", R.id.menu_rename, CommonsR.string.rename, CommonsR.drawable.ic_rename_vector, BOTTOM_ACTION_RENAME),
     TOGGLE_VISIBILITY("toggle_visibility", R.id.menu_hide, R.string.toggle_file_visibility, CommonsR.drawable.ic_hide_vector, BOTTOM_ACTION_TOGGLE_VISIBILITY),
-    COPY_TO_CLIPBOARD("copy_to_clipboard", R.id.menu_copy_to_clipboard, CommonsR.string.copy_to_clipboard, R.drawable.ic_clipboard_vector),
+    COPY_TO_CLIPBOARD("copy_to_clipboard", R.id.menu_copy_to_clipboard, CommonsR.string.copy_to_clipboard, 0, menuOnly = true),
     COPY_TO("copy_to", R.id.menu_copy_to, CommonsR.string.copy_to, CommonsR.drawable.ic_copy_vector, BOTTOM_ACTION_COPY),
     MOVE_TO("move_to", R.id.menu_move_to, CommonsR.string.move_to, CommonsR.drawable.ic_move_vector, BOTTOM_ACTION_MOVE),
-    CREATE_SHORTCUT("create_shortcut", R.id.menu_create_shortcut, CommonsR.string.create_shortcut, R.drawable.ic_shortcut_vector),
-    OPEN_WITH("open_with", R.id.menu_open_with, CommonsR.string.open_with, R.drawable.ic_open_with_vector),
+    CREATE_SHORTCUT("create_shortcut", R.id.menu_create_shortcut, CommonsR.string.create_shortcut, 0, menuOnly = true),
+    OPEN_WITH("open_with", R.id.menu_open_with, CommonsR.string.open_with, 0, menuOnly = true),
     SET_AS("set_as", R.id.menu_set_as, CommonsR.string.set_as, CommonsR.drawable.ic_set_as_vector, BOTTOM_ACTION_SET_AS),
     EDIT("edit", R.id.menu_edit, R.string.edit, CommonsR.drawable.ic_edit_vector, BOTTOM_ACTION_EDIT),
     FAVORITE("favorite", R.id.menu_add_to_favorites, R.string.toggle_favorite, CommonsR.drawable.ic_star_outline_vector, BOTTOM_ACTION_TOGGLE_FAVORITE),
-    RESTORE("restore", R.id.menu_restore_file, CommonsR.string.restore_this_file, R.drawable.ic_restore_vector),
+    RESTORE("restore", R.id.menu_restore_file, CommonsR.string.restore_this_file, 0, menuOnly = true),
     CHANGE_ORIENTATION("change_orientation", R.id.menu_change_orientation, R.string.change_orientation, CommonsR.drawable.ic_orientation_auto_vector, BOTTOM_ACTION_CHANGE_ORIENTATION),
-    PRINT("print", R.id.menu_print, CommonsR.string.print, CommonsR.drawable.ic_print_vector),
+    PRINT("print", R.id.menu_print, CommonsR.string.print, CommonsR.drawable.ic_print_vector, menuOnly = true),
     RESIZE("resize", R.id.menu_resize, CommonsR.string.resize, R.drawable.ic_minimize_vector, BOTTOM_ACTION_RESIZE),
     SHOW_ON_MAP("show_on_map", R.id.menu_show_on_map, R.string.show_on_map, CommonsR.drawable.ic_place_vector, BOTTOM_ACTION_SHOW_ON_MAP),
     SLIDESHOW("slideshow", R.id.menu_slideshow, R.string.slideshow, R.drawable.ic_slideshow_vector, BOTTOM_ACTION_SLIDESHOW),
-    SETTINGS("settings", R.id.menu_settings, CommonsR.string.settings, CommonsR.drawable.ic_settings_cog_vector);
+    SETTINGS("settings", R.id.menu_settings, CommonsR.string.settings, CommonsR.drawable.ic_settings_cog_vector, menuOnly = true);
 
     /** Settings can't be hidden, so there is always a way back to them. */
     val canHide get() = this != SETTINGS
@@ -77,9 +77,10 @@ data class ViewerActionsLayout(
             val used = HashSet<ViewerAction>()
             fun section(name: String) = sections[name].orEmpty().split(",").mapNotNull { ViewerAction.fromKey(it) }.filter { used.add(it) }
 
-            val top = section("top")
-            val bottom = section("bottom")
-            val menu = section("menu") + ViewerAction.entries.filter { it !in used }
+            val top = section("top").filter { !it.menuOnly }
+            val bottom = section("bottom").filter { !it.menuOnly }
+            val savedMenu = section("menu")
+            val menu = savedMenu + ViewerAction.entries.filter { it !in top && it !in bottom && it !in savedMenu }
             val hidden = sections["hidden"].orEmpty().split(",").mapNotNull { ViewerAction.fromKey(it) }.filter { it.canHide }.toSet()
             return ViewerActionsLayout(top, bottom, menu, hidden).limitTop()
         }
