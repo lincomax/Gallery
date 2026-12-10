@@ -22,14 +22,12 @@ import android.graphics.drawable.Icon
 import android.os.Bundle
 import android.os.Handler
 import android.provider.MediaStore
-import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
 import androidx.core.graphics.drawable.toDrawable
-import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.exifinterface.media.ExifInterface
 import androidx.print.PrintHelper
 import androidx.viewpager.widget.ViewPager
@@ -333,8 +331,6 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                         MenuItem.SHOW_AS_ACTION_IF_ROOM
                     }
                 )
-
-                limitTopBarToOneTool(this)
             }
 
             updateMotionButton()
@@ -915,38 +911,6 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     }
 
     private fun getCurrentPhotoFragment() = getCurrentFragment() as? PhotoFragment
-
-    // the top bar shows a single tool
-    private val originalShowAsAction = HashMap<Int, Int>()
-
-    @SuppressLint("RestrictedApi")
-    private fun limitTopBarToOneTool(menu: Menu) {
-        var toolShown = false
-        for (i in 0 until menu.size()) {
-            val item = menu.getItem(i) as? MenuItemImpl ?: continue
-            val original = if (item.itemId == R.id.menu_rotate) {
-                item.showAsActionFlag()
-            } else {
-                originalShowAsAction.getOrPut(item.itemId) { item.showAsActionFlag() }
-            }
-
-            item.setShowAsAction(original)
-            if (item.isVisible && original != MenuItem.SHOW_AS_ACTION_NEVER) {
-                if (toolShown) {
-                    item.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
-                } else {
-                    toolShown = true
-                }
-            }
-        }
-    }
-
-    @SuppressLint("RestrictedApi")
-    private fun MenuItemImpl.showAsActionFlag() = when {
-        requiresActionButton() -> MenuItem.SHOW_AS_ACTION_ALWAYS
-        requestsActionButton() -> MenuItem.SHOW_AS_ACTION_IF_ROOM
-        else -> MenuItem.SHOW_AS_ACTION_NEVER
-    }
 
     // Motion button centered above the photo, shown only on motion photos
     private fun updateMotionButton() {
