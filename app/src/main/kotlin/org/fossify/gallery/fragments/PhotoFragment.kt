@@ -117,7 +117,6 @@ class PhotoFragment : ViewPagerFragment() {
     private val DEFAULT_DOUBLE_TAP_ZOOM = 2f
     private val ZOOMABLE_VIEW_LOAD_DELAY = 100L
     private val SAME_ASPECT_RATIO_THRESHOLD = 0.01
-    private val MOTION_PREVIEW_DELAY = 300L
 
     // devices with good displays, but the rest of the hardware not good enough for them
     private val WEIRD_DEVICES = arrayListOf(
@@ -152,7 +151,7 @@ class PhotoFragment : ViewPagerFragment() {
     private val mMotionHandler = Handler(Looper.getMainLooper())
     private var mMotionLoop = false
     private var mMotionGeneration = 0
-    private val mMotionPreviewRunnable = Runnable { startMotion(loop = false) }
+    private var mMotionVideo: File? = null
     private val mMotionHoldRunnable = Runnable {
         if (mMotionPlayer == null) {
             mIsMotionHold = true
@@ -948,10 +947,13 @@ class PhotoFragment : ViewPagerFragment() {
             return
         }
 
+        val context = context?.applicationContext ?: return
         ensureBackgroundThread {
-            val isMotion = MotionPhotoHelper.getVideoOffset(path) > 0L
+            // copy the video out right away, so it can start as soon as the photo is shown
+            val video = if (MotionPhotoHelper.getVideoOffset(path) > 0L) MotionPhotoHelper.extractVideo(context, path) else null
             activity?.runOnUiThread {
-                if (isMotion && isAdded && view != null) {
+                if (video != null && isAdded && view != null) {
+                    mMotionVideo = video
                     isMotionPhoto = true
                     if (mIsFragmentVisible) {
                         (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
@@ -967,7 +969,6 @@ class PhotoFragment : ViewPagerFragment() {
 
     // with Motion on the clip loops, otherwise it plays once as a preview, then the still photo shows again
     private fun onMotionPhotoShown() {
-        mMotionHandler.removeCallbacks(mMotionPreviewRunnable)
         if (!isMotionPhoto || !mIsFragmentVisible || mMotionPlayer != null) {
             return
         }
@@ -975,7 +976,7 @@ class PhotoFragment : ViewPagerFragment() {
         if (isMotionOn()) {
             startMotion(loop = true)
         } else if (context?.config?.showMotionPreviews == true) {
-            mMotionHandler.postDelayed(mMotionPreviewRunnable, MOTION_PREVIEW_DELAY)
+            startMotion(loop = false)
         }
     }
 
@@ -986,7 +987,6 @@ class PhotoFragment : ViewPagerFragment() {
         }
 
         if (isOn) {
-            mMotionHandler.removeCallbacks(mMotionPreviewRunnable)
             val player = mMotionPlayer
             if (player != null) {
                 // a preview is already playing, just keep it going
@@ -1041,7 +1041,6 @@ class PhotoFragment : ViewPagerFragment() {
 
     private fun cancelMotion() {
         mMotionHandler.removeCallbacks(mMotionHoldRunnable)
-        mMotionHandler.removeCallbacks(mMotionPreviewRunnable)
         mIsMotionHold = false
         mMotionGeneration++
         stopMotionVideo(false)
@@ -1054,6 +1053,12 @@ class PhotoFragment : ViewPagerFragment() {
 
         mMotionLoop = loop
         val generation = ++mMotionGeneration
+        val readyVideo = mMotionVideo
+        if (readyVideo?.exists() == true && isAdded && view != null && mIsFragmentVisible) {
+            startMotionVideo(readyVideo)
+            return
+        }
+
         val context = context?.applicationContext ?: return
         val path = mMedium.path
         ensureBackgroundThread {

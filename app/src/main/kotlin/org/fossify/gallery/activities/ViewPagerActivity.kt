@@ -325,15 +325,6 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 findItem(R.id.menu_restore_file).isVisible = currentMedium.path.startsWith(recycleBinPath)
                 findItem(R.id.menu_create_shortcut).isVisible = true
                 findItem(R.id.menu_change_orientation).isVisible = rotationDegrees == 0 && visibleBottomActions and BOTTOM_ACTION_CHANGE_ORIENTATION == 0
-                val isMotionPhoto = getCurrentPhotoFragment()?.isMotionPhoto == true
-                findItem(R.id.menu_motion).apply {
-                    isVisible = isMotionPhoto
-                    if (isMotionPhoto) {
-                        val iconId = if (isMotionOn) R.drawable.ic_motion_pause_vector else R.drawable.ic_motion_play_vector
-                        icon = resources.getColoredDrawableWithColor(iconId, Color.WHITE)
-                        title = getString(if (isMotionOn) R.string.motion_pause else R.string.motion_play)
-                    }
-                }
 
                 findItem(R.id.menu_rotate).setShowAsAction(
                     if (rotationDegrees != 0) {
@@ -345,6 +336,8 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
 
                 limitTopBarToOneTool(this)
             }
+
+            updateMotionButton()
 
             if (visibleBottomActions != 0) {
                 updateBottomActionIcons(currentMedium)
@@ -360,13 +353,13 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         }
 
         updateMenuItemColors(binding.mediumViewerToolbar.menu, forceWhiteIcons = true)
+        binding.motionButton.setOnClickListener { toggleMotion() }
         binding.mediumViewerToolbar.setOnMenuItemClickListener { menuItem ->
             if (getCurrentMedium() == null) {
                 return@setOnMenuItemClickListener true
             }
 
             when (menuItem.itemId) {
-                R.id.menu_motion -> toggleMotion()
                 R.id.menu_set_as -> setAs(getCurrentPath())
                 R.id.menu_slideshow -> initSlideshow()
                 R.id.menu_copy_to -> checkMediaManagementAndCopy(true)
@@ -923,7 +916,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
 
     private fun getCurrentPhotoFragment() = getCurrentFragment() as? PhotoFragment
 
-    // the top bar shows a single tool, Motion takes the spot a second tool would have used
+    // the top bar shows a single tool
     private val originalShowAsAction = HashMap<Int, Int>()
 
     @SuppressLint("RestrictedApi")
@@ -931,10 +924,6 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         var toolShown = false
         for (i in 0 until menu.size()) {
             val item = menu.getItem(i) as? MenuItemImpl ?: continue
-            if (item.itemId == R.id.menu_motion) {
-                continue
-            }
-
             val original = if (item.itemId == R.id.menu_rotate) {
                 item.showAsActionFlag()
             } else {
@@ -957,6 +946,17 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         requiresActionButton() -> MenuItem.SHOW_AS_ACTION_ALWAYS
         requestsActionButton() -> MenuItem.SHOW_AS_ACTION_IF_ROOM
         else -> MenuItem.SHOW_AS_ACTION_NEVER
+    }
+
+    // Motion button centered above the photo, shown only on motion photos
+    private fun updateMotionButton() {
+        val isMotionPhoto = getCurrentPhotoFragment()?.isMotionPhoto == true
+        binding.motionButton.apply {
+            beVisibleIf(isMotionPhoto && !mIsFullScreen)
+            alpha = if (mIsFullScreen) 0f else 1f
+            setImageResource(if (isMotionOn) R.drawable.ic_motion_pause_vector else R.drawable.ic_motion_play_vector)
+            contentDescription = getString(if (isMotionOn) R.string.motion_pause else R.string.motion_play)
+        }
     }
 
     private fun toggleMotion() {
@@ -1553,6 +1553,14 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             }.withEndAction {
                 binding.bottomActions.root.beVisibleIf(newAlpha == 1f)
             }.start()
+
+            if (getCurrentPhotoFragment()?.isMotionPhoto == true) {
+                binding.motionButton.animate().alpha(newAlpha).withStartAction {
+                    binding.motionButton.beVisible()
+                }.withEndAction {
+                    binding.motionButton.beVisibleIf(newAlpha == 1f)
+                }.start()
+            }
 
             binding.mediumViewerAppbar.animate().alpha(newAlpha).withStartAction {
                 binding.mediumViewerAppbar.beVisible()

@@ -150,10 +150,4 @@
         android:icon="@drawable/ic_settings_cog_vector"
         android:title="@string/settings"
         app:showAsAction="ifRoom" />
-    <item
-        android:id="@+id/menu_motion"
-        android:icon="@drawable/ic_motion_play_vector"
-        android:title="@string/motion"
-        android:visible="false"
-        app:showAsAction="always" />
 </menu>

@@ -74,18 +74,21 @@ class EditablePropertiesDialog(activity: BaseSimpleActivity, private val path: S
                 setValue(R.id.properties_size, size)
             }
 
-            val projection = arrayOf(MediaStore.Images.Media.DATE_MODIFIED)
-            val uri = MediaStore.Files.getContentUri("external")
-            val selection = "${MediaStore.MediaColumns.DATA} = ?"
-            val selectionArgs = arrayOf(path)
-            var modified = 0L
-            try {
-                activity.contentResolver.query(uri, projection, selection, selectionArgs, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        modified = cursor.getLongValue(MediaStore.Images.Media.DATE_MODIFIED) * 1000L
+            // the file's own date comes first, the media index can be outdated after a date change
+            var modified = File(path).lastModified()
+            if (modified == 0L) {
+                val projection = arrayOf(MediaStore.Images.Media.DATE_MODIFIED)
+                val uri = MediaStore.Files.getContentUri("external")
+                val selection = "${MediaStore.MediaColumns.DATA} = ?"
+                val selectionArgs = arrayOf(path)
+                try {
+                    activity.contentResolver.query(uri, projection, selection, selectionArgs, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            modified = cursor.getLongValue(MediaStore.Images.Media.DATE_MODIFIED) * 1000L
+                        }
                     }
+                } catch (ignored: Exception) {
                 }
-            } catch (ignored: Exception) {
             }
 
             if (modified == 0L) {
@@ -244,6 +247,9 @@ class EditablePropertiesDialog(activity: BaseSimpleActivity, private val path: S
                     activity.mediaDB.updateLastModified(path, timestamp)
                 } catch (ignored: Exception) {
                 }
+
+                // apps can't write the date into the media index, let Android pick it up from the file
+                activity.rescanPaths(arrayListOf(path))
             }
 
             activity.runOnUiThread {
