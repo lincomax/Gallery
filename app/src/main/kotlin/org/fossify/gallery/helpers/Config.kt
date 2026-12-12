@@ -626,6 +626,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getString(LAST_EXPORTED_FAVORITES_FOLDER, "")!!
         set(lastExportedFavoritesFolder) = prefs.edit().putString(LAST_EXPORTED_FAVORITES_FOLDER, lastExportedFavoritesFolder).apply()
 
+    var lastExportedSettingsUri: String
+        get() = prefs.getString(LAST_EXPORTED_SETTINGS_URI, "")!!
+        set(lastExportedSettingsUri) = prefs.edit().putString(LAST_EXPORTED_SETTINGS_URI, lastExportedSettingsUri).apply()
+
     var showPermissionRationale: Boolean
         get() = prefs.getBoolean(SHOW_PERMISSION_RATIONALE, false)
         set(showPermissionRationale) = prefs.edit().putBoolean(SHOW_PERMISSION_RATIONALE, showPermissionRationale).apply()

@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.View
@@ -195,7 +197,9 @@ class SettingsActivity : SimpleActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
         super.onActivityResult(requestCode, resultCode, resultData)
-        if (requestCode == PICK_IMPORT_SOURCE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
+        if (requestCode == SELECT_EXPORT_SETTINGS_FILE_INTENT && resultCode == Activity.RESULT_OK && resultData?.data != null) {
+            config.lastExportedSettingsUri = resultData.data.toString()
+        } else if (requestCode == PICK_IMPORT_SOURCE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
             val inputStream = contentResolver.openInputStream(resultData.data!!)
             parseFile(inputStream)
         } else if (requestCode == SELECT_EXPORT_FAVORITES_FILE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
@@ -1047,7 +1051,30 @@ class SettingsActivity : SimpleActivity() {
                 putAll(config.getFolderSpecificSettings())
             }
 
-            exportSettings(configItems)
+            exportSettingsToLastLocation(configItems)
+        }
+    }
+
+    private fun exportSettingsToLastLocation(configItems: LinkedHashMap<String, Any>) {
+        configItemsToExport = configItems
+        val appName = baseConfig.appId.removeSuffix(".debug").removePrefix("org.fossify.")
+        ExportSettingsDialog(this, "$appName-settings_${getCurrentFormattedDateTime()}", true) { _, filename ->
+            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TITLE, filename)
+                addCategory(Intent.CATEGORY_OPENABLE)
+                if (config.lastExportedSettingsUri.isNotEmpty()) {
+                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(config.lastExportedSettingsUri))
+                }
+
+                try {
+                    startActivityForResult(this, SELECT_EXPORT_SETTINGS_FILE_INTENT)
+                } catch (e: ActivityNotFoundException) {
+                    toast(org.fossify.commons.R.string.system_service_disabled, Toast.LENGTH_LONG)
+                } catch (e: Exception) {
+                    showErrorToast(e)
+                }
+            }
         }
     }
 
