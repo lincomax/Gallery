@@ -3,8 +3,14 @@ package org.fossify.gallery.activities
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Bundle
 import android.text.TextUtils
+import android.util.TypedValue
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -29,9 +35,11 @@ class SettingsActivity : SimpleActivity() {
         private const val PICK_IMPORT_SOURCE_INTENT = 1
         private const val SELECT_EXPORT_FAVORITES_FILE_INTENT = 2
         private const val SELECT_IMPORT_FAVORITES_FILE_INTENT = 3
+        private const val EXPANDED_SECTIONS = "expanded_sections"
     }
 
     private var mRecycleBinContentSize = 0L
+    private val expandedSections = HashSet<Int>()
     private val binding by viewBinding(ActivitySettingsBinding::inflate)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +51,74 @@ class SettingsActivity : SimpleActivity() {
             padBottomSystem = listOf(binding.settingsNestedScrollview)
         )
         setupMaterialScrollListener(binding.settingsNestedScrollview, binding.settingsAppbar)
+        savedInstanceState?.getIntArray(EXPANDED_SECTIONS)?.let { expandedSections.addAll(it.toList()) }
+        setupCollapsibleSections()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putIntArray(EXPANDED_SECTIONS, expandedSections.toIntArray())
+    }
+
+    private fun getSectionLabels() = arrayOf(
+        binding.settingsColorCustomizationSectionLabel,
+        binding.settingsGeneralSettingsLabel,
+        binding.settingsVideosLabel,
+        binding.settingsThumbnailsLabel,
+        binding.settingsScrollingLabel,
+        binding.settingsFullscreenMediaLabel,
+        binding.settingsDeepZoomableImagesLabel,
+        binding.settingsExtendedDetailsLabel,
+        binding.settingsSecurityLabel,
+        binding.settingsFileOperationsLabel,
+        binding.settingsBottomActionsLabel,
+        binding.settingsRecycleBinLabel,
+        binding.settingsMigratingLabel
+    )
+
+    // moves each section's items into its own container below the label, so tapping the label can collapse it
+    private fun setupCollapsibleSections() {
+        val holder = binding.settingsHolder
+        val labels = getSectionLabels()
+        val ripple = TypedValue().also { theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId
+        labels.forEach { label ->
+            val items = ArrayList<View>()
+            var index = holder.indexOfChild(label) + 1
+            while (index < holder.childCount) {
+                val child = holder.getChildAt(index++)
+                if (child in labels || isDivider(child)) break
+                items.add(child)
+            }
+
+            val container = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            items.forEach {
+                holder.removeView(it)
+                container.addView(it)
+            }
+            holder.addView(container, holder.indexOfChild(label) + 1)
+
+            label.setBackgroundResource(ripple)
+            label.setPaddingRelative(label.paddingStart, label.paddingTop, label.paddingStart, label.paddingBottom)
+            label.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, getDrawable(R.drawable.settings_section_chevron)?.mutate(), null)
+            updateSection(label, container)
+            label.setOnClickListener {
+                if (!expandedSections.remove(label.id)) {
+                    expandedSections.add(label.id)
+                }
+                updateSection(label, container)
+            }
+        }
+    }
+
+    private fun isDivider(view: View) = view.id != View.NO_ID && resources.getResourceEntryName(view.id).endsWith("_divider")
+
+    private fun updateSection(label: TextView, container: View) {
+        val expanded = expandedSections.contains(label.id)
+        container.beVisibleIf(expanded)
+        label.compoundDrawablesRelative[2]?.level = if (expanded) 10000 else 0
     }
 
     override fun onResume() {
@@ -111,22 +187,9 @@ class SettingsActivity : SimpleActivity() {
         setupExportSettings()
         setupImportSettings()
 
-        arrayOf(
-            binding.settingsColorCustomizationSectionLabel,
-            binding.settingsGeneralSettingsLabel,
-            binding.settingsVideosLabel,
-            binding.settingsThumbnailsLabel,
-            binding.settingsScrollingLabel,
-            binding.settingsFullscreenMediaLabel,
-            binding.settingsDeepZoomableImagesLabel,
-            binding.settingsExtendedDetailsLabel,
-            binding.settingsSecurityLabel,
-            binding.settingsFileOperationsLabel,
-            binding.settingsBottomActionsLabel,
-            binding.settingsRecycleBinLabel,
-            binding.settingsMigratingLabel
-        ).forEach {
+        getSectionLabels().forEach {
             it.setTextColor(getProperPrimaryColor())
+            it.compoundDrawableTintList = ColorStateList.valueOf(getProperPrimaryColor())
         }
     }
 
