@@ -191,7 +191,7 @@ class SettingsActivity : SimpleActivity() {
 
         getSectionLabels().forEach {
             it.setTextColor(getProperPrimaryColor())
-            it.compoundDrawableTintList = ColorStateList.valueOf(getProperPrimaryColor())
+            it.compoundDrawableTintList = ColorStateList.valueOf(getProperTextColor())
         }
     }
 
