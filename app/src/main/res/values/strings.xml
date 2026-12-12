@@ -308,6 +308,9 @@
     <string name="motion_play">Play motion</string>
     <string name="motion_pause">Pause motion</string>
     <string name="show_motion_previews">Show motion photo previews</string>
+    <string name="rename_simple">Simple</string>
+    <string name="rename_extension">Extension</string>
+    <string name="new_extension">New extension</string>
     <!--
         Haven't found some strings? There's more at
         https://github.com/FossifyOrg/Commons/tree/master/commons/src/main/res
