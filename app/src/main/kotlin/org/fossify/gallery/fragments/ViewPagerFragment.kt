@@ -25,6 +25,8 @@ abstract class ViewPagerFragment : Fragment() {
 
     abstract fun fullscreenToggled(isFullscreen: Boolean)
 
+    abstract fun fileRenamed(newPath: String)
+
     interface FragmentListener {
         fun fragmentClicked()
 

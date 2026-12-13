@@ -1332,6 +1332,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                 path = it
                 name = it.getFilenameFromPath()
             }
+            getCurrentFragment()?.fileRenamed(it)
 
             ensureBackgroundThread {
                 updateDBMediaPath(oldPath, it)

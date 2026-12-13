@@ -62,6 +62,7 @@ import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.fadeIn
 import org.fossify.commons.extensions.fadeOut
 import org.fossify.commons.extensions.getProperBackgroundColor
+import org.fossify.commons.extensions.getFilenameFromPath
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.getRealPathFromURI
 import org.fossify.commons.extensions.isExternalStorageManager
@@ -1248,6 +1249,15 @@ class PhotoFragment : ViewPagerFragment() {
     private fun updateInstantSwitchWidths() {
         binding.instantPrevItem.layoutParams.width = mScreenWidth / 7
         binding.instantNextItem.layoutParams.width = mScreenWidth / 7
+    }
+
+    override fun fileRenamed(newPath: String) {
+        if (mOriginalPath == mMedium.path) {
+            mOriginalPath = newPath
+        }
+        mMedium.path = newPath
+        mMedium.name = newPath.getFilenameFromPath()
+        initExtendedDetails()
     }
 
     override fun fullscreenToggled(isFullscreen: Boolean) {

@@ -56,6 +56,7 @@ import org.fossify.commons.extensions.fadeIn
 import org.fossify.commons.extensions.fadeOut
 import org.fossify.commons.extensions.getDuration
 import org.fossify.commons.extensions.getFormattedDuration
+import org.fossify.commons.extensions.getFilenameFromPath
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.getVideoResolution
 import org.fossify.commons.extensions.isGone
@@ -638,6 +639,12 @@ class VideoFragment : ViewPagerFragment(), TextureView.SurfaceTextureListener,
 
     private fun openPanorama() {
         TODO("Panorama is not yet implemented.")
+    }
+
+    override fun fileRenamed(newPath: String) {
+        mMedium.path = newPath
+        mMedium.name = newPath.getFilenameFromPath()
+        checkExtendedDetails()
     }
 
     override fun fullscreenToggled(isFullscreen: Boolean) {
