@@ -8,6 +8,9 @@ import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.commons.helpers.VIEW_TYPE_LIST
 import org.fossify.gallery.databinding.DialogChangeViewTypeBinding
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.helpers.LIST_THUMBNAIL_LARGE
+import org.fossify.gallery.helpers.LIST_THUMBNAIL_MEDIUM
+import org.fossify.gallery.helpers.LIST_THUMBNAIL_SMALL
 import org.fossify.gallery.helpers.SHOW_ALL
 
 class ChangeViewTypeDialog(val activity: BaseSimpleActivity, val fromFoldersView: Boolean, val path: String = "", val callback: () -> Unit) {
@@ -33,6 +36,18 @@ class ChangeViewTypeDialog(val activity: BaseSimpleActivity, val fromFoldersView
             }
 
             changeViewTypeDialogRadio.check(viewToCheck)
+            changeViewTypeDialogSizeRadio.check(
+                when (config.folderListThumbnailSize) {
+                    LIST_THUMBNAIL_SMALL -> changeViewTypeDialogSizeSmall.id
+                    LIST_THUMBNAIL_LARGE -> changeViewTypeDialogSizeLarge.id
+                    else -> changeViewTypeDialogSizeMedium.id
+                }
+            )
+            changeViewTypeDialogSizeHolder.beVisibleIf(fromFoldersView && viewToCheck == changeViewTypeDialogRadioList.id)
+            changeViewTypeDialogRadio.setOnCheckedChangeListener { _, checkedId ->
+                changeViewTypeDialogSizeHolder.beVisibleIf(fromFoldersView && checkedId == changeViewTypeDialogRadioList.id)
+            }
+
             changeViewTypeDialogGroupDirectSubfolders.apply {
                 beVisibleIf(fromFoldersView)
                 isChecked = config.groupDirectSubfolders
@@ -61,6 +76,11 @@ class ChangeViewTypeDialog(val activity: BaseSimpleActivity, val fromFoldersView
 
         if (fromFoldersView) {
             config.viewTypeFolders = viewType
+            config.folderListThumbnailSize = when (binding.changeViewTypeDialogSizeRadio.checkedRadioButtonId) {
+                binding.changeViewTypeDialogSizeSmall.id -> LIST_THUMBNAIL_SMALL
+                binding.changeViewTypeDialogSizeLarge.id -> LIST_THUMBNAIL_LARGE
+                else -> LIST_THUMBNAIL_MEDIUM
+            }
             config.groupDirectSubfolders = binding.changeViewTypeDialogGroupDirectSubfolders.isChecked
         } else {
             if (binding.changeViewTypeDialogUseForThisFolder.isChecked) {

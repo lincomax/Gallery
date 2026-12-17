@@ -12,7 +12,9 @@
     <dimen name="media_side_slider_width">60dp</dimen>
     <dimen name="video_player_play_pause_size">60dp</dimen>
     <dimen name="video_player_button_width">68dp</dimen>
+    <dimen name="list_view_folder_thumbnail_size_small">48dp</dimen>
     <dimen name="list_view_folder_thumbnail_size">72dp</dimen>
+    <dimen name="list_view_folder_thumbnail_size_large">96dp</dimen>
     <dimen name="bottom_actions_height">64dp</dimen>
     <dimen name="bottom_actions_height_double">128dp</dimen>
     <dimen name="bottom_actions_height_bigger">164dp</dimen>

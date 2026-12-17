@@ -94,6 +94,8 @@ import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_BRACKETS
 import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_LINE
 import org.fossify.gallery.helpers.FOLDER_STYLE_ROUNDED_CORNERS
 import org.fossify.gallery.helpers.FOLDER_STYLE_SQUARE
+import org.fossify.gallery.helpers.LIST_THUMBNAIL_LARGE
+import org.fossify.gallery.helpers.LIST_THUMBNAIL_SMALL
 import org.fossify.gallery.helpers.LOCATION_INTERNAL
 import org.fossify.gallery.helpers.LOCATION_SD
 import org.fossify.gallery.helpers.PATH
@@ -126,6 +128,13 @@ class DirectoryAdapter(
 
     private val config = activity.config
     private val isListViewType = config.viewTypeFolders == VIEW_TYPE_LIST
+    private val listThumbnailSize = activity.resources.getDimensionPixelSize(
+        when (config.folderListThumbnailSize) {
+            LIST_THUMBNAIL_SMALL -> R.dimen.list_view_folder_thumbnail_size_small
+            LIST_THUMBNAIL_LARGE -> R.dimen.list_view_folder_thumbnail_size_large
+            else -> R.dimen.list_view_folder_thumbnail_size
+        }
+    )
     private var pinnedFolders = config.pinnedFolders
     private var scrollHorizontally = config.scrollHorizontally
     private var animateGifs = config.animateGifs
@@ -152,7 +161,10 @@ class DirectoryAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = when {
-            isListViewType -> DirectoryItemListBinding.inflate(layoutInflater, parent, false)
+            isListViewType -> DirectoryItemListBinding.inflate(layoutInflater, parent, false).apply {
+                dirThumbnail.layoutParams.width = listThumbnailSize
+                dirThumbnail.layoutParams.height = listThumbnailSize
+            }
             folderStyle == FOLDER_STYLE_SQUARE -> DirectoryItemGridSquareBinding.inflate(layoutInflater, parent, false)
             else -> DirectoryItemGridRoundedCornersBinding.inflate(layoutInflater, parent, false)
         }

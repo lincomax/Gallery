@@ -33,6 +33,50 @@
 
         </RadioGroup>
 
+        <LinearLayout
+            android:id="@+id/change_view_type_dialog_size_holder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <include layout="@layout/divider" />
+
+            <org.fossify.commons.views.MyTextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingTop="@dimen/activity_margin"
+                android:paddingBottom="@dimen/small_margin"
+                android:text="@string/thumbnail_size"
+                android:textSize="@dimen/bigger_text_size" />
+
+            <RadioGroup
+                android:id="@+id/change_view_type_dialog_size_radio"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/medium_margin">
+
+                <org.fossify.commons.views.MyCompatRadioButton
+                    android:id="@+id/change_view_type_dialog_size_small"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/small" />
+
+                <org.fossify.commons.views.MyCompatRadioButton
+                    android:id="@+id/change_view_type_dialog_size_medium"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/medium" />
+
+                <org.fossify.commons.views.MyCompatRadioButton
+                    android:id="@+id/change_view_type_dialog_size_large"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/large" />
+
+            </RadioGroup>
+        </LinearLayout>
+
         <include
             android:id="@+id/group_direct_subfolders_divider"
             layout="@layout/divider" />

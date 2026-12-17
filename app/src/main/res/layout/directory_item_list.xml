@@ -64,6 +64,7 @@
         android:layout_height="wrap_content"
         android:layout_below="@+id/dir_name"
         android:layout_alignStart="@+id/dir_name"
+        android:layout_toStartOf="@+id/dir_icon_holder"
         android:layout_marginEnd="@dimen/activity_margin"
         android:alpha="0.4"
         android:ellipsize="end"

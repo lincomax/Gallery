@@ -385,6 +385,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getInt(VIEW_TYPE_FOLDERS, VIEW_TYPE_GRID)
         set(viewTypeFolders) = prefs.edit().putInt(VIEW_TYPE_FOLDERS, viewTypeFolders).apply()
 
+    var folderListThumbnailSize: Int
+        get() = prefs.getInt(FOLDER_LIST_THUMBNAIL_SIZE, LIST_THUMBNAIL_MEDIUM)
+        set(folderListThumbnailSize) = prefs.edit().putInt(FOLDER_LIST_THUMBNAIL_SIZE, folderListThumbnailSize).apply()
+
     var viewTypeFiles: Int
         get() = prefs.getInt(VIEW_TYPE_FILES, VIEW_TYPE_GRID)
         set(viewTypeFiles) = prefs.edit().putInt(VIEW_TYPE_FILES, viewTypeFiles).apply()

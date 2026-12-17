@@ -54,6 +54,7 @@ const val ALLOW_VIDEO_GESTURES = "allow_video_gestures"
 const val TEMP_FOLDER_PATH = "temp_folder_path"
 const val VIEW_TYPE_FOLDERS = "view_type_folders"
 const val VIEW_TYPE_FILES = "view_type_files"
+const val FOLDER_LIST_THUMBNAIL_SIZE = "folder_list_thumbnail_size"
 const val SHOW_EXTENDED_DETAILS = "show_extended_details"
 const val EXTENDED_DETAILS = "extended_details"
 const val HIDE_EXTENDED_DETAILS = "hide_extended_details"
@@ -262,6 +263,10 @@ const val FOLDER_MEDIA_CNT_NONE = 3
 
 const val FOLDER_STYLE_SQUARE = 1
 const val FOLDER_STYLE_ROUNDED_CORNERS = 2
+
+const val LIST_THUMBNAIL_SMALL = 1
+const val LIST_THUMBNAIL_MEDIUM = 2
+const val LIST_THUMBNAIL_LARGE = 3
 
 // animations
 const val THUMBNAIL_FADE_DURATION_MS = 150
