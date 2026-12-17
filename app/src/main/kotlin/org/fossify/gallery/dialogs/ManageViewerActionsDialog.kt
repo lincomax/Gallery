@@ -198,6 +198,9 @@ class ManageViewerActionsDialog(val activity: BaseSimpleActivity, val callback: 
     }
 
     private inner class DragCallback : ItemTouchHelper.Callback() {
+        // drag only starts from the handle, so scrolling the list can't pick up an item
+        override fun isLongPressDragEnabled() = false
+
         override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
             return if (viewHolder is ActionHolder) makeMovementFlags(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) else 0
         }

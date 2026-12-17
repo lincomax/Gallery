@@ -2,6 +2,14 @@
 
 Changes in this fork of Fossify Gallery, newest first. Release numbers are the upstream version with the fork number added.
 
+## 1.14.3.13 - 2026-12-16
+- Settings: Customize appearance moved into General, and the Look & feel category is removed
+- Settings category headings and arrows are larger and vertically centered, with the arrows moved in from the screen edge
+- Photo and video details update right after renaming a file
+- Shorter menu items: Show hidden and Show excluded
+- Actions dialog: items only drag from their handle, so scrolling no longer moves them by accident
+- The selection bar keeps the top bar's color instead of turning blue
+
 ## 1.14.3.12 - 2026-12-12
 - Settings sections are collapsible and start collapsed
 - Exporting settings opens the file picker at the last export location

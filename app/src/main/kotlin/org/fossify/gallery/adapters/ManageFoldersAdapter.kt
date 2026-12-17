@@ -11,6 +11,7 @@ import org.fossify.commons.interfaces.RefreshRecyclerViewListener
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.gallery.databinding.ItemManageFolderBinding
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.matchActionModeToTopBar
 
 class ManageFoldersAdapter(
     activity: BaseSimpleActivity, var folders: ArrayList<String>, val isShowingExcludedFolders: Boolean, val listener: RefreshRecyclerViewListener?,
@@ -41,7 +42,9 @@ class ManageFoldersAdapter(
 
     override fun getItemKeyPosition(key: Int) = folders.indexOfFirst { it.hashCode() == key }
 
-    override fun onActionModeCreated() {}
+    override fun onActionModeCreated() {
+        activity.matchActionModeToTopBar({ actMode?.menu }, { actMode?.customView })
+    }
 
     override fun onActionModeDestroyed() {}
 
