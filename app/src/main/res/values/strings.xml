@@ -312,6 +312,7 @@
     <string name="rename_extension">Extension</string>
     <string name="new_extension">New extension</string>
     <string name="temporarily_show_hidden">Show hidden</string>
+    <string name="stop_showing_hidden">Stop showing hidden</string>
     <string name="temporarily_show_excluded">Show excluded</string>
     <!--
         Haven't found some strings? There's more at
