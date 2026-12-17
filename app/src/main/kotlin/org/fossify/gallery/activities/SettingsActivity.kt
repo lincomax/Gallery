@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.text.TextUtils
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -38,6 +39,8 @@ class SettingsActivity : SimpleActivity() {
         private const val SELECT_EXPORT_FAVORITES_FILE_INTENT = 2
         private const val SELECT_IMPORT_FAVORITES_FILE_INTENT = 3
         private const val EXPANDED_SECTIONS = "expanded_sections"
+        private const val SECTION_LABEL_TEXT_SP = 17f
+        private const val CHEVRON_SIZE_DP = 28
     }
 
     private var mRecycleBinContentSize = 0L
@@ -63,7 +66,6 @@ class SettingsActivity : SimpleActivity() {
     }
 
     private fun getSectionLabels() = arrayOf(
-        binding.settingsColorCustomizationSectionLabel,
         binding.settingsGeneralSettingsLabel,
         binding.settingsVideosLabel,
         binding.settingsThumbnailsLabel,
@@ -102,9 +104,7 @@ class SettingsActivity : SimpleActivity() {
             }
             holder.addView(container, holder.indexOfChild(label) + 1)
 
-            label.setBackgroundResource(ripple)
-            label.setPaddingRelative(label.paddingStart, label.paddingTop, label.paddingStart, label.paddingBottom)
-            label.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, getDrawable(R.drawable.settings_section_chevron)?.mutate(), null)
+            styleSectionLabel(label, ripple)
             updateSection(label, container)
             label.setOnClickListener {
                 if (!expandedSections.remove(label.id)) {
@@ -113,6 +113,35 @@ class SettingsActivity : SimpleActivity() {
                 updateSection(label, container)
             }
         }
+    }
+
+    // bigger text and chevron, centered in a row that keeps its original height, chevron pulled in from the edge
+    private fun styleSectionLabel(label: TextView, ripple: Int) {
+        val density = resources.displayMetrics.density
+        val params = label.layoutParams as LinearLayout.LayoutParams
+        val sideMargin = params.marginStart
+
+        // measure with the previous 24dp chevron so the row keeps exactly the height it had
+        label.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, getDrawable(R.drawable.settings_section_chevron), null)
+        label.measure(
+            View.MeasureSpec.makeMeasureSpec(resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val rowHeight = label.measuredHeight
+
+        val chevronSize = (CHEVRON_SIZE_DP * density).toInt()
+        val chevron = getDrawable(R.drawable.settings_section_chevron)?.mutate()?.apply { setBounds(0, 0, chevronSize, chevronSize) }
+        // the arrow glyph has some empty space around it inside its box
+        val chevronInset = (chevronSize * 6 / 24f).toInt()
+
+        params.marginStart = 0
+        params.height = rowHeight
+        label.layoutParams = params
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, SECTION_LABEL_TEXT_SP)
+        label.gravity = Gravity.CENTER_VERTICAL
+        label.setPaddingRelative(sideMargin, 0, (sideMargin - chevronInset).coerceAtLeast(0), 0)
+        label.setBackgroundResource(ripple)
+        label.setCompoundDrawablesRelative(null, null, chevron, null)
     }
 
     private fun isDivider(view: View) = view.id != View.NO_ID && resources.getResourceEntryName(view.id).endsWith("_divider")
