@@ -312,6 +312,9 @@
     <string name="rename_extension">Extension</string>
     <string name="new_extension">New extension</string>
     <string name="temporarily_show_hidden">Show hidden</string>
+    <string name="hide_from_folder_paths">Hide from folder paths</string>
+    <string name="hide_from_folder_paths_description">Paths starting with any of these are shown without that part in the folder list. Enter one per line, for example /storage/emulated/0</string>
+    <string name="paths_to_hide">Paths to hide</string>
     <string name="thumbnail_size">Thumbnail size</string>
     <string name="stop_showing_hidden">Stop showing hidden</string>
     <string name="temporarily_show_excluded">Show excluded</string>

@@ -618,6 +618,13 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getString(CUSTOM_FOLDERS_ORDER, "")!!
         set(customFoldersOrder) = prefs.edit().putString(CUSTOM_FOLDERS_ORDER, customFoldersOrder).apply()
 
+    // starts of folder paths left out of the folder list, separated by |||
+    var hiddenPathPrefixes: String
+        get() = prefs.getString(HIDDEN_PATH_PREFIXES, "")!!
+        set(hiddenPathPrefixes) = prefs.edit().putString(HIDDEN_PATH_PREFIXES, hiddenPathPrefixes).apply()
+
+    fun getHiddenPathPrefixList() = hiddenPathPrefixes.split("|||").filter { it.isNotEmpty() }
+
     var avoidShowingAllFilesPrompt: Boolean
         get() = prefs.getBoolean(AVOID_SHOWING_ALL_FILES_PROMPT, false)
         set(avoidShowingAllFilesPrompt) = prefs.edit().putBoolean(AVOID_SHOWING_ALL_FILES_PROMPT, avoidShowingAllFilesPrompt).apply()

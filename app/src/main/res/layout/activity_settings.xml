@@ -418,6 +418,29 @@
 
             </RelativeLayout>
 
+            <RelativeLayout
+                android:id="@+id/settings_hidden_path_prefixes_holder"
+                style="@style/SettingsHolderTextViewStyle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <org.fossify.commons.views.MyTextView
+                    android:id="@+id/settings_hidden_path_prefixes_label"
+                    style="@style/SettingsTextLabelStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/hide_from_folder_paths" />
+
+                <org.fossify.commons.views.MyTextView
+                    android:id="@+id/settings_hidden_path_prefixes"
+                    style="@style/SettingsTextValueStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@+id/settings_hidden_path_prefixes_label"
+                    tools:text="/storage/emulated/0" />
+
+            </RelativeLayout>
+
             <include
                 android:id="@+id/settings_thumbnails_divider"
                 layout="@layout/divider" />

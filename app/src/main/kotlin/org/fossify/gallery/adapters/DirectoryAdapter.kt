@@ -135,6 +135,7 @@ class DirectoryAdapter(
             else -> R.dimen.list_view_folder_thumbnail_size
         }
     )
+    private val hiddenPathPrefixes = config.getHiddenPathPrefixList().sortedByDescending { it.length }
     private var pinnedFolders = config.pinnedFolders
     private var scrollHorizontally = config.scrollHorizontally
     private var animateGifs = config.animateGifs
@@ -849,10 +850,15 @@ class DirectoryAdapter(
         notifyDataSetChanged()
     }
 
+    private fun getDisplayedPath(path: String): String {
+        val prefix = hiddenPathPrefixes.firstOrNull { path.startsWith("$it/") } ?: return path
+        return path.removePrefix(prefix)
+    }
+
     private fun setupView(view: View, directory: Directory, holder: ViewHolder) {
         val isSelected = selectedKeys.contains(directory.path.hashCode())
         bindItem(view).apply {
-            dirPath?.text = "${directory.path.substringBeforeLast("/")}/"
+            dirPath?.text = getDisplayedPath("${directory.path.substringBeforeLast("/")}/")
             val thumbnailType = when {
                 directory.tmb.isVideoFast() -> TYPE_VIDEOS
                 directory.tmb.isGif() -> TYPE_GIFS
