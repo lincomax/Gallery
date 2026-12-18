@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.PointF
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewConfiguration
 import android.util.DisplayMetrics
 import android.view.LayoutInflater
@@ -117,6 +119,7 @@ import kotlin.math.ceil
 class PhotoFragment : ViewPagerFragment() {
     private val DEFAULT_DOUBLE_TAP_ZOOM = 2f
     private val ZOOMABLE_VIEW_LOAD_DELAY = 100L
+    private val QUICK_VIEW_IDLE_DELAY = 60L
     private val SAME_ASPECT_RATIO_THRESHOLD = 0.01
 
     // devices with good displays, but the rest of the hardware not good enough for them
@@ -141,6 +144,15 @@ class PhotoFragment : ViewPagerFragment() {
     private var mCurrentGestureViewZoom = 1f
     private var mInitialZoom = 1f
     private var mHasInitialZoom = false
+
+    // the quick version of the photo can be zoomed until the full quality one is loaded and takes over at the same zoom
+    private var mIsFullQualityReady = false
+    private var mIsFullQualityShown = false
+    private var mIsTouchingQuickView = false
+    private var mQuickViewX = 0f
+    private var mQuickViewY = 0f
+    private var mQuickViewChangedAt = 0L
+    private val mShowFullQualityHandler = Handler(Looper.getMainLooper())
     private var mTiffPage = 0
     private var mTiffPageCount = 1
     var isMotionPhoto = false
@@ -216,6 +228,7 @@ class PhotoFragment : ViewPagerFragment() {
             setupGesturesViewStateListener()
             gesturesView.setOnTouchListener { v, event ->
                 handleMotionTouch(event)
+                handleQuickViewTouch(event)
                 val allowDownGesture = context.config.allowDownGesture
                 if (allowDownGesture && abs(mCurrentGestureViewZoom - mInitialZoom) < MAX_ZOOM_EQUALITY_TOLERANCE) {
                     handleEvent(event)
@@ -224,6 +237,11 @@ class PhotoFragment : ViewPagerFragment() {
             }
 
             subsamplingView.setOnTouchListener { v, event ->
+                if (!mIsFullQualityShown) {
+                    gesturesView.dispatchTouchEvent(event)
+                    return@setOnTouchListener true
+                }
+
                 handleMotionTouch(event)
                 if (subsamplingView.isZoomedOut() && context.config.allowDownGesture) handleEvent(event)
                 false
@@ -349,6 +367,7 @@ class PhotoFragment : ViewPagerFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         cancelMotion()
+        mShowFullQualityHandler.removeCallbacksAndMessages(null)
         if (activity?.isDestroyed == false) {
             binding.subsamplingView.recycle()
 
@@ -590,8 +609,6 @@ class PhotoFragment : ViewPagerFragment() {
                     isFirstResource: Boolean
                 ): Boolean {
                     applyProperColorMode(resource)
-                    val allowZoomingImages = context?.config?.allowZoomingImages ?: true
-                    binding.gesturesView.controller.settings.isZoomEnabled = mMedium.isRaw() || mCurrentRotationDegrees != 0 || allowZoomingImages == false
                     if (mIsFragmentVisible && addZoomableView) {
                         scheduleZoomableView()
                     }
@@ -620,8 +637,6 @@ class PhotoFragment : ViewPagerFragment() {
             picasso.into(binding.gesturesView, object : Callback {
                 override fun onSuccess() {
                     applyProperColorMode(binding.gesturesView.drawable)
-                    binding.gesturesView.controller.settings.isZoomEnabled =
-                        mMedium.isRaw() || mCurrentRotationDegrees != 0 || context?.config?.allowZoomingImages == false
                     if (mIsFragmentVisible && addZoomableView) {
                         scheduleZoomableView()
                     }
@@ -664,6 +679,9 @@ class PhotoFragment : ViewPagerFragment() {
                 }
 
                 mCurrentGestureViewZoom = state.zoom
+                mQuickViewX = state.x
+                mQuickViewY = state.y
+                mQuickViewChangedAt = SystemClock.uptimeMillis()
             }
         })
     }
@@ -788,9 +806,80 @@ class PhotoFragment : ViewPagerFragment() {
         }, ZOOMABLE_VIEW_LOAD_DELAY)
     }
 
+    private fun handleQuickViewTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                mIsTouchingQuickView = true
+                mShowFullQualityHandler.removeCallbacksAndMessages(null)
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                mIsTouchingQuickView = false
+                // leave time for a double tap
+                showFullQualityDelayed(ViewConfiguration.getDoubleTapTimeout().toLong())
+            }
+        }
+    }
+
+    private fun showFullQualityDelayed(delay: Long) {
+        mShowFullQualityHandler.removeCallbacksAndMessages(null)
+        mShowFullQualityHandler.postDelayed({ tryShowingFullQuality() }, delay)
+    }
+
+    private fun tryShowingFullQuality() {
+        if (!mIsFullQualityReady || mIsFullQualityShown || mIsTouchingQuickView) {
+            return
+        }
+
+        if (abs(mCurrentGestureViewZoom - mInitialZoom) < MAX_ZOOM_EQUALITY_TOLERANCE) {
+            showFullQuality()
+            return
+        }
+
+        // wait until the quick version stops moving
+        if (SystemClock.uptimeMillis() - mQuickViewChangedAt < QUICK_VIEW_IDLE_DELAY) {
+            showFullQualityDelayed(QUICK_VIEW_IDLE_DELAY)
+            return
+        }
+
+        val settings = binding.gesturesView.controller.settings
+        if (!settings.hasImageSize() || !settings.hasViewportSize()) {
+            showFullQuality()
+            return
+        }
+
+        // move the full quality version to the same spot while it is still hidden, then show it
+        binding.subsamplingView.apply {
+            val isSideways = orientation % 180 != 0
+            val fullWidth = if (isSideways) sHeight else sWidth
+            val fullHeight = if (isSideways) sWidth else sHeight
+            val center = PointF(
+                (settings.viewportWidth / 2f - mQuickViewX) / (mCurrentGestureViewZoom * settings.imageWidth) * fullWidth,
+                (settings.viewportHeight / 2f - mQuickViewY) / (mCurrentGestureViewZoom * settings.imageHeight) * fullHeight
+            )
+            val fullScale = (mCurrentGestureViewZoom * settings.imageWidth / fullWidth).coerceAtMost(maxScale)
+            AnimationBuilder(center, fullScale).apply {
+                duration = 1L
+                start()
+            }
+        }
+
+        mShowFullQualityHandler.removeCallbacksAndMessages(null)
+        mShowFullQualityHandler.postDelayed({ showFullQuality() }, QUICK_VIEW_IDLE_DELAY)
+    }
+
+    private fun showFullQuality() {
+        mShowFullQualityHandler.removeCallbacksAndMessages(null)
+        mIsFullQualityShown = true
+        binding.subsamplingView.alpha = 1f
+        binding.gesturesView.controller.resetState()
+    }
+
     private fun addZoomableView() {
         val rotation = degreesForRotation(mImageOrientation)
         mIsSubsamplingVisible = true
+        mIsFullQualityReady = false
+        mIsFullQualityShown = false
         val config = requireContext().config
         val showHighestQuality = config.showHighestQuality
         val minTileDpi = if (showHighestQuality) -1 else getMinTileDpi()
@@ -815,6 +904,7 @@ class PhotoFragment : ViewPagerFragment() {
             bitmapDecoderFactory = bitmapDecoder
             regionDecoderFactory = regionDecoder
             maxScale = 10f
+            alpha = 0f
             beVisible()
             rotationEnabled = config.allowRotatingWithGestures
             isOneToOneZoomEnabled = config.allowOneToOneZoom
@@ -834,10 +924,11 @@ class PhotoFragment : ViewPagerFragment() {
                     val useWidth = if (mImageOrientation == ORIENTATION_ROTATE_90 || mImageOrientation == ORIENTATION_ROTATE_270) sHeight else sWidth
                     val useHeight = if (mImageOrientation == ORIENTATION_ROTATE_90 || mImageOrientation == ORIENTATION_ROTATE_270) sWidth else sHeight
                     doubleTapZoomScale = getDoubleTapZoomScale(useWidth, useHeight)
+                    mIsFullQualityReady = true
+                    showFullQualityDelayed(0L)
                 }
 
                 override fun onImageLoadError(e: Exception) {
-                    binding.gesturesView.controller.settings.isZoomEnabled = true
                     background = ColorDrawable(Color.TRANSPARENT)
                     mIsSubsamplingVisible = false
                     beGone()
@@ -951,7 +1042,7 @@ class PhotoFragment : ViewPagerFragment() {
         val context = context?.applicationContext ?: return
         ensureBackgroundThread {
             // copy the video out right away, so it can start as soon as the photo is shown
-            val video = if (MotionPhotoHelper.getVideoOffset(path) > 0L) MotionPhotoHelper.extractVideo(context, path) else null
+            val video = MotionPhotoHelper.extractVideo(context, path)
             activity?.runOnUiThread {
                 if (video != null && isAdded && view != null) {
                     mMotionVideo = video
@@ -1205,6 +1296,9 @@ class PhotoFragment : ViewPagerFragment() {
 
     fun rotateImageViewBy(degrees: Int) {
         if (mIsSubsamplingVisible) {
+            if (mIsFullQualityReady && !mIsFullQualityShown) {
+                showFullQuality()
+            }
             binding.subsamplingView.rotateBy(degrees)
         } else {
             mCurrentRotationDegrees = (mCurrentRotationDegrees + degrees) % 360
@@ -1235,6 +1329,10 @@ class PhotoFragment : ViewPagerFragment() {
 
     private fun hideZoomableView() {
         if (context?.config?.allowZoomingImages == true) {
+            mShowFullQualityHandler.removeCallbacksAndMessages(null)
+            if (mIsSubsamplingVisible && !mIsFullQualityShown) {
+                binding.gesturesView.controller.resetState()
+            }
             mIsSubsamplingVisible = false
             binding.subsamplingView.recycle()
             binding.subsamplingView.beGone()
