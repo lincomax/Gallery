@@ -12,6 +12,8 @@ import java.io.RandomAccessFile
 object MotionPhotoHelper {
     private const val XMP_SCAN_BYTES = 256 * 1024
     private const val SAMSUNG_SCAN_BYTES = 16 * 1024 * 1024
+    private const val MAX_CACHE_BYTES = 100L * 1024 * 1024
+    private const val MIN_CACHED_VIDEOS = 10
     private val SAMSUNG_MARKER = "MotionPhoto_Data".toByteArray(Charsets.ISO_8859_1)
 
     fun isPossibleMotionPhoto(path: String): Boolean {
@@ -53,10 +55,16 @@ object MotionPhotoHelper {
             return null
         }
 
-        val folder = File(context.cacheDir, "motion_photos")
+        return getCachedVideo(File(context.cacheDir, "motion_photos"), source, offset)
+    }
+
+    @Synchronized
+    private fun getCachedVideo(folder: File, source: File, offset: Long): File? {
+        val path = source.path
         folder.mkdirs()
         val target = File(folder, "${path.hashCode()}_${source.lastModified()}_${source.length()}.mp4")
         if (target.exists() && target.length() == source.length() - offset) {
+            target.setLastModified(System.currentTimeMillis())
             return target
         }
 
@@ -75,10 +83,23 @@ object MotionPhotoHelper {
                     }
                 }
             }
+            deleteOldVideos(folder)
             target
         } catch (e: Exception) {
             target.delete()
             null
+        }
+    }
+
+    // keeps the most recently used videos, always enough for the open photo and the ones next to it
+    private fun deleteOldVideos(folder: File) {
+        var totalSize = 0L
+        val videos = folder.listFiles()?.map { it to it.lastModified() }?.sortedByDescending { it.second } ?: return
+        videos.forEachIndexed { index, (video, _) ->
+            totalSize += video.length()
+            if (index >= MIN_CACHED_VIDEOS && totalSize > MAX_CACHE_BYTES) {
+                video.delete()
+            }
         }
     }
 
