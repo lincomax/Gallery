@@ -111,6 +111,7 @@ import org.fossify.gallery.helpers.TYPE_VIDEOS
 import org.fossify.gallery.interfaces.DirectoryOperationsListener
 import org.fossify.gallery.models.AlbumCover
 import org.fossify.gallery.models.Directory
+import org.fossify.gallery.views.PathTextView
 import java.io.File
 import java.util.Collections
 
@@ -858,7 +859,7 @@ class DirectoryAdapter(
     private fun setupView(view: View, directory: Directory, holder: ViewHolder) {
         val isSelected = selectedKeys.contains(directory.path.hashCode())
         bindItem(view).apply {
-            dirPath?.text = getDisplayedPath("${directory.path.substringBeforeLast("/")}/")
+            (dirPath as? PathTextView)?.path = getDisplayedPath("${directory.path.substringBeforeLast("/")}/")
             val thumbnailType = when {
                 directory.tmb.isVideoFast() -> TYPE_VIDEOS
                 directory.tmb.isGif() -> TYPE_GIFS

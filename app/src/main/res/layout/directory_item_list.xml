@@ -58,7 +58,7 @@
         android:textColor="@android:color/white"
         android:textSize="@dimen/bigger_text_size" />
 
-    <TextView
+    <org.fossify.gallery.views.PathTextView
         android:id="@+id/dir_path"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
