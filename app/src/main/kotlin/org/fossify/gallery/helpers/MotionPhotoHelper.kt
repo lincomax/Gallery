@@ -33,7 +33,9 @@ object MotionPhotoHelper {
                 file.readFully(head)
                 val xmp = String(head, Charsets.ISO_8859_1)
 
-                val offset = getGoogleOffset(xmp, fileSize) ?: getSamsungOffset(file, fileSize) ?: return -1L
+                val offset = getGoogleOffset(xmp, fileSize)
+                    ?: (if (isFromSamsung(xmp)) getSamsungOffset(file, fileSize) else null)
+                    ?: return -1L
                 if (offset > 0 && offset < fileSize && isMp4At(file, offset)) offset else -1L
             }
         } catch (e: Exception) {
@@ -109,6 +111,9 @@ object MotionPhotoHelper {
     private fun attribute(tag: String, name: String): String? {
         return Regex("""$name\s*=\s*"([^"]*)"""").find(tag)?.groupValues?.get(1)
     }
+
+    // finding the Samsung marker means reading a big part of the file, so only do it for photos made by a Samsung device
+    private fun isFromSamsung(head: String) = head.contains("samsung") || head.contains("SAMSUNG") || head.contains("Samsung")
 
     private fun getSamsungOffset(file: RandomAccessFile, fileSize: Long): Long? {
         // the marker sits right before the video, near the end of the file
