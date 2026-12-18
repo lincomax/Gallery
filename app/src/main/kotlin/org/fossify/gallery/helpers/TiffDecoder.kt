@@ -14,7 +14,6 @@ import mil.nga.tiff.FieldTagType
 import mil.nga.tiff.FileDirectory
 import mil.nga.tiff.ImageWindow
 import mil.nga.tiff.TiffReader
-import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlin.math.max
@@ -48,15 +47,7 @@ object TiffBitmapDecoder {
         }
     }
 
-    fun getPageCount(path: String): Int {
-        return try {
-            max(1, getPages(File(path).readBytes()).size)
-        } catch (e: Exception) {
-            1
-        } catch (e: OutOfMemoryError) {
-            1
-        }
-    }
+    fun getPageCount(path: String) = TiffPageCounter.getPageCount(path)
 
     fun isTiff(header: ByteArray): Boolean {
         if (header.size < 4) {
