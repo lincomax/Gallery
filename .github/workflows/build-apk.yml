@@ -28,7 +28,8 @@ jobs:
         run: |
           UPSTREAM=$(grep '^VERSION_NAME=' gradle.properties | cut -d= -f2)
           LAST=$(gh api "repos/${{ github.repository }}/releases" --paginate --jq '.[].tag_name' | sed -nE 's/^v?[0-9]+\.[0-9]+\.[0-9]+\.([0-9]+)$/\1/p' | sort -n | tail -1)
-          FORK=$(( ${LAST:-0} + 1 ))
+          # debug builds of this branch reuse the last fork number, so they don't take the next release's number
+          FORK=${LAST:-0}
           echo "UPSTREAM=$UPSTREAM" >> "$GITHUB_ENV"
           echo "FORK_VERSION=$FORK" >> "$GITHUB_ENV"
           echo "VERSION=$UPSTREAM.$FORK" >> "$GITHUB_ENV"
@@ -44,10 +45,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ inputs.notes }}
         run: |
-          [ -n "$NOTES" ] || NOTES="Fossify Gallery $UPSTREAM with this fork's changes."
-          APK="gallery-v$VERSION-fork.apk"
+          [ -n "$NOTES" ] || NOTES="Debug build of the ocr-debug branch, based on $VERSION. Installs alongside the fork as Gallery OCR."
+          TAG="ocr-debug-${{ github.run_number }}"
+          APK="gallery-ocr-debug-${{ github.run_number }}.apk"
           cp app/build/outputs/apk/foss/release/*.apk "$APK"
-          gh release create "v$VERSION" "$APK" \
+          gh release create "$TAG" "$APK" \
             --target "${{ github.sha }}" \
-            --title "Gallery $VERSION" \
-            --notes "$NOTES"
+            --title "Gallery OCR debug ${{ github.run_number }}" \
+            --notes "$NOTES" \
+            --prerelease

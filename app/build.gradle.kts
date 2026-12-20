@@ -74,7 +74,7 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
-            applicationIdSuffix = ".fork"
+            applicationIdSuffix = ".fork.ocr"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -120,6 +120,8 @@ android {
     androidResources {
         @Suppress("UnstableApiUsage")
         generateLocaleConfig = true
+        // Tesseract's language file is copied out of the APK by size, which needs it stored uncompressed
+        noCompress += "traineddata"
     }
 
     tasks.withType<KotlinCompile> {
@@ -188,6 +190,7 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.sanselan)
     implementation(libs.nga.tiff)
+    implementation(libs.tesseract4android)
     implementation(libs.androidphotofilters)
     implementation(libs.androidsvg.aar)
     implementation(libs.gestureviews)

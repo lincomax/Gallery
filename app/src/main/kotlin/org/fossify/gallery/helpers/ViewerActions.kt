@@ -15,6 +15,7 @@ enum class ViewerAction(val key: String, val menuId: Int, val title: Int, val ic
     RENAME("rename", R.id.menu_rename, CommonsR.string.rename, CommonsR.drawable.ic_rename_vector, BOTTOM_ACTION_RENAME),
     TOGGLE_VISIBILITY("toggle_visibility", R.id.menu_hide, R.string.toggle_file_visibility, CommonsR.drawable.ic_hide_vector, BOTTOM_ACTION_TOGGLE_VISIBILITY),
     COPY_TO_CLIPBOARD("copy_to_clipboard", R.id.menu_copy_to_clipboard, CommonsR.string.copy_to_clipboard, 0, menuOnly = true),
+    SELECT_TEXT("select_text", R.id.menu_select_text, R.string.select_text, R.drawable.ic_text_select_vector),
     COPY_TO("copy_to", R.id.menu_copy_to, CommonsR.string.copy_to, CommonsR.drawable.ic_copy_vector, BOTTOM_ACTION_COPY),
     MOVE_TO("move_to", R.id.menu_move_to, CommonsR.string.move_to, CommonsR.drawable.ic_move_vector, BOTTOM_ACTION_MOVE),
     CREATE_SHORTCUT("create_shortcut", R.id.menu_create_shortcut, CommonsR.string.create_shortcut, 0, menuOnly = true),

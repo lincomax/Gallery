@@ -46,7 +46,7 @@
         android:allowBackup="true"
         android:appCategory="image"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_launcher_name"
+        android:label="@string/app_launcher_name_ocr"
         android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
@@ -257,6 +257,12 @@
                 <category android:name="android.intent.category.SELECTED_ALTERNATIVE" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".activities.TextSelectActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize"
+            android:exported="false"
+            android:label="@string/select_text" />
 
         <activity
             android:name=".activities.SetWallpaperActivity"

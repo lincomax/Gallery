@@ -325,6 +325,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         ViewerAction.PRINT -> medium.isImage() || medium.isRaw()
         ViewerAction.RESTORE -> medium.path.startsWith(recycleBinPath)
         ViewerAction.CHANGE_ORIENTATION -> rotationDegrees == 0
+        ViewerAction.SELECT_TEXT -> medium.isImage() && !medium.isSVG()
         else -> true
     }
 
@@ -443,6 +444,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             R.id.menu_resize -> resizeImage()
             R.id.menu_settings -> launchSettings()
             R.id.menu_copy_to_clipboard -> copyImageToClipboard()
+            R.id.menu_select_text -> selectText()
             else -> return false
         }
         return true
@@ -1182,6 +1184,14 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         val imagePath = getCurrentMedium()?.path ?: return
         val clip = ClipData.newUri(contentResolver, "Image", getFinalUriFromPath(imagePath, BuildConfig.APPLICATION_ID))
         clipboard.setPrimaryClip(clip)
+    }
+
+    private fun selectText() {
+        val path = getCurrentMedium()?.path ?: return
+        Intent(this, TextSelectActivity::class.java).apply {
+            putExtra(TextSelectActivity.PATH, path)
+            startActivity(this)
+        }
     }
 
     private fun checkDeleteConfirmation() {

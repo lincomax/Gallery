@@ -24,3 +24,7 @@ native <methods>;
 
 # TIFF decoder
 -keep class mil.nga.tiff.** { *; }
+
+# Tesseract OCR, its native code reads and writes these classes' fields
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }
