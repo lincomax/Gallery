@@ -60,6 +60,22 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
 
     val hasWords get() = words.isNotEmpty()
     val hasSelection get() = selStart >= 0
+    val isDragging get() = drag == Drag.RANGE || drag == Drag.START || drag == Drag.END
+
+    /** The selected words and handles in view pixels, so the floating Copy/Share bar can sit above them. */
+    fun getSelectionBounds(out: Rect) {
+        if (selStart < 0) {
+            out.setEmpty()
+            return
+        }
+
+        val bounds = RectF(screenBox(words[selStart]))
+        for (i in selStart + 1..selEnd) {
+            bounds.union(screenBox(words[i]))
+        }
+        bounds.bottom += handleRadius * 2
+        bounds.roundOut(out)
+    }
 
     fun setContent(bitmap: Bitmap, words: List<Word>) {
         this.bitmap = bitmap
@@ -230,11 +246,17 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
                 }
                 anchor = if (drag == Drag.START) selEnd else if (drag == Drag.END) selStart else wordAt(x, y)
                 parent?.requestDisallowInterceptTouchEvent(true)
+                if (isDragging) {
+                    onSelectionChanged?.invoke()
+                }
             }
 
             MotionEvent.ACTION_MOVE -> {
                 if (drag == Drag.PENDING && (abs(x - downX) > touchSlop || abs(y - downY) > touchSlop)) {
                     drag = if (anchor >= 0) Drag.RANGE else Drag.NONE
+                    if (isDragging) {
+                        onSelectionChanged?.invoke()
+                    }
                 }
 
                 if (drag == Drag.RANGE || drag == Drag.START || drag == Drag.END) {
@@ -248,13 +270,20 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
             }
 
             MotionEvent.ACTION_UP -> {
+                val wasDragging = isDragging
                 if (drag == Drag.PENDING) {
                     if (anchor >= 0) setSelection(anchor, anchor) else clearSelection()
                 }
                 drag = Drag.NONE
+                if (wasDragging || hasSelection) {
+                    onSelectionChanged?.invoke()
+                }
             }
 
-            MotionEvent.ACTION_CANCEL -> drag = Drag.NONE
+            MotionEvent.ACTION_CANCEL -> {
+                drag = Drag.NONE
+                onSelectionChanged?.invoke()
+            }
         }
         return true
     }

@@ -4,8 +4,14 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DecodeFormat
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
@@ -13,11 +19,13 @@ import com.googlecode.tesseract.android.TessBaseAPI
 import com.googlecode.tesseract.android.TessBaseAPI.PageIteratorLevel
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
+import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.extensions.viewBinding
-import org.fossify.commons.helpers.NavigationIcon
 import org.fossify.gallery.R
 import org.fossify.gallery.databinding.ActivityTextSelectBinding
+import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.hideSystemUI
 import org.fossify.gallery.views.TextSelectionView
 import java.io.File
 import kotlin.concurrent.thread
@@ -31,6 +39,10 @@ class TextSelectActivity : SimpleActivity() {
         private const val MAX_SIDE = 2560
         private const val MIN_CONFIDENCE = 40f
         private const val LANGUAGE = "eng"
+
+        private const val MENU_COPY = 1
+        private const val MENU_SHARE = 2
+        private const val MENU_SELECT_ALL = 3
     }
 
     private val binding by viewBinding(ActivityTextSelectBinding::inflate)
@@ -41,13 +53,15 @@ class TextSelectActivity : SimpleActivity() {
     @Volatile
     private var isClosing = false
 
+    private var actionMode: ActionMode? = null
+    private val selectionBounds = Rect()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
-        setupEdgeToEdge(
-            padTopSystem = listOf(binding.textSelectAppbar),
-            padBottomSystem = listOf(binding.textSelectContent)
-        )
+        // open in place over the photo, with the viewer's background and no bars, so it feels like the same screen
+        overridePendingTransition(0, 0)
+        binding.root.setBackgroundColor(if (config.blackBackground) Color.BLACK else getProperBackgroundColor())
 
         val path = intent.getStringExtra(PATH)
         if (path == null) {
@@ -55,23 +69,28 @@ class TextSelectActivity : SimpleActivity() {
             return
         }
 
-        binding.textSelectToolbar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.text_select_all -> binding.textSelectionView.selectAll()
-                R.id.text_copy -> copySelection()
-                R.id.text_share -> shareSelection()
-                else -> return@setOnMenuItemClickListener false
-            }
-            true
-        }
+        binding.textSelectionView.onSelectionChanged = { updateActionMode() }
 
-        binding.textSelectionView.onSelectionChanged = { updateMenu() }
         findText(path)
     }
 
     override fun onResume() {
         super.onResume()
-        setupTopAppBar(binding.textSelectAppbar, NavigationIcon.Arrow)
+        hideSystemUI()
+    }
+
+    // back clears a selection first, then returns to the photo
+    override fun onBackPressedCompat(): Boolean {
+        if (binding.textSelectionView.hasSelection) {
+            binding.textSelectionView.clearSelection()
+            return true
+        }
+        return false
+    }
+
+    override fun finish() {
+        super.finish()
+        overridePendingTransition(0, 0)
     }
 
     override fun onDestroy() {
@@ -81,12 +100,55 @@ class TextSelectActivity : SimpleActivity() {
         super.onDestroy()
     }
 
-    private fun updateMenu() {
+    // Android's own floating text bar, shown above the selection and hidden while a selection is being dragged
+    private fun updateActionMode() {
         val view = binding.textSelectionView
-        binding.textSelectToolbar.menu.apply {
-            findItem(R.id.text_select_all).isVisible = view.hasWords
-            findItem(R.id.text_copy).isVisible = view.hasSelection
-            findItem(R.id.text_share).isVisible = view.hasSelection
+        if (!view.hasSelection || view.isDragging) {
+            actionMode?.finish()
+            return
+        }
+
+        val mode = actionMode
+        if (mode == null) {
+            actionMode = view.startActionMode(actionModeCallback, ActionMode.TYPE_FLOATING)
+        } else {
+            mode.invalidateContentRect()
+        }
+    }
+
+    private val actionModeCallback = object : ActionMode.Callback2() {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            menu.add(Menu.NONE, MENU_COPY, 0, android.R.string.copy)
+            menu.add(Menu.NONE, MENU_SHARE, 1, org.fossify.commons.R.string.share)
+            menu.add(Menu.NONE, MENU_SELECT_ALL, 2, android.R.string.selectAll)
+            return true
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            when (item.itemId) {
+                MENU_COPY -> {
+                    copySelection()
+                    binding.textSelectionView.clearSelection()
+                }
+
+                MENU_SHARE -> shareSelection()
+                MENU_SELECT_ALL -> binding.textSelectionView.selectAll()
+                else -> return false
+            }
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: ActionMode) {
+            if (actionMode == mode) {
+                actionMode = null
+            }
+        }
+
+        override fun onGetContentRect(mode: ActionMode, view: View, outRect: Rect) {
+            binding.textSelectionView.getSelectionBounds(selectionBounds)
+            outRect.set(selectionBounds)
         }
     }
 
@@ -119,7 +181,6 @@ class TextSelectActivity : SimpleActivity() {
                     binding.textSelectStatusHolder.beGone()
                     toast(R.string.select_text_hint)
                 }
-                updateMenu()
             }
         }
     }

@@ -1,65 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/text_select_holder"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:layout_height="match_parent">
 
-    <org.fossify.commons.views.MyAppBarLayout
-        android:id="@+id/text_select_appbar"
+    <org.fossify.gallery.views.TextSelectionView
+        android:id="@+id/text_selection_view"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="match_parent" />
 
-        <com.google.android.material.appbar.MaterialToolbar
-            android:id="@+id/text_select_toolbar"
-            android:layout_width="match_parent"
-            android:layout_height="?attr/actionBarSize"
-            android:background="@color/color_primary"
-            app:menu="@menu/menu_text_select"
-            app:title="@string/select_text"
-            app:titleTextAppearance="@style/AppTheme.ActionBar.TitleTextStyle" />
+    <LinearLayout
+        android:id="@+id/text_select_status_holder"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@drawable/black_rounded_background"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="@dimen/activity_margin">
 
-    </org.fossify.commons.views.MyAppBarLayout>
-
-    <FrameLayout
-        android:id="@+id/text_select_content"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="@android:color/black">
-
-        <org.fossify.gallery.views.TextSelectionView
-            android:id="@+id/text_selection_view"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-
-        <LinearLayout
-            android:id="@+id/text_select_status_holder"
+        <ProgressBar
+            android:id="@+id/text_select_progress"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:background="@drawable/black_rounded_background"
+            android:indeterminate="true" />
+
+        <TextView
+            android:id="@+id/text_select_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/medium_margin"
             android:gravity="center"
-            android:orientation="vertical"
-            android:padding="@dimen/activity_margin">
+            android:text="@string/finding_text"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/bigger_text_size" />
 
-            <ProgressBar
-                android:id="@+id/text_select_progress"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:indeterminate="true" />
-
-            <TextView
-                android:id="@+id/text_select_status"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/medium_margin"
-                android:gravity="center"
-                android:text="@string/finding_text"
-                android:textColor="@android:color/white"
-                android:textSize="@dimen/bigger_text_size" />
-
-        </LinearLayout>
-    </FrameLayout>
-</LinearLayout>
+    </LinearLayout>
+</FrameLayout>
