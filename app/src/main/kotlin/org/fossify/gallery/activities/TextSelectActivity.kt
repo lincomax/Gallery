@@ -29,6 +29,7 @@ import org.fossify.gallery.databinding.ActivityTextSelectBinding
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.hideSystemUI
 import org.fossify.gallery.views.TextSelectionView
+import java.text.Normalizer
 import kotlin.concurrent.thread
 
 /** Finds the text in a photo with ML Kit, all on the device and offline, and lets you select, copy and share it. */
@@ -38,6 +39,7 @@ class TextSelectActivity : SimpleActivity() {
 
         // big enough for small print, small enough to keep recognition quick
         private const val MAX_SIDE = 2560
+        private val ACCENTS = Regex("\\p{Mn}+")
 
         private const val MENU_COPY = 1
         private const val MENU_SHARE = 2
@@ -216,7 +218,7 @@ class TextSelectActivity : SimpleActivity() {
                 for (line in block.lines) {
                     for (element in line.elements) {
                         val box = element.boundingBox ?: continue
-                        val text = element.text.trim()
+                        val text = stripAccents(element.text).trim()
                         if (text.isNotEmpty() && !box.isEmpty) {
                             words.add(TextSelectionView.Word(text, box, " "))
                         }
@@ -229,6 +231,11 @@ class TextSelectActivity : SimpleActivity() {
         } finally {
             recognizer.close()
         }
+    }
+
+    // the Latin model sometimes misreads plain letters as accented ones, like ó or Ü, so read everything as plain letters
+    private fun stripAccents(text: String): String {
+        return Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "")
     }
 
     private fun copySelection() {
