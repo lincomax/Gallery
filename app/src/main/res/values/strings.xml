@@ -321,7 +321,7 @@
     <string name="select_text">Select text</string>
     <string name="finding_text">Finding text…</string>
     <string name="no_text_found">No text found in this photo</string>
-    <string name="text_reading_failed">Couldn't read text: %s</string>
+    <string name="text_reading_failed">Couldn\'t read text: %s</string>
     <string name="select_text_hint">Tap a word or drag across text to select it</string>
     <string name="text_copied">Text copied</string>
     <!--
