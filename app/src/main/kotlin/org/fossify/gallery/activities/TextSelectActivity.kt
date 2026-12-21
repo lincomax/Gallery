@@ -15,8 +15,10 @@ import android.view.View
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DecodeFormat
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
-import com.googlecode.tesseract.android.TessBaseAPI
-import com.googlecode.tesseract.android.TessBaseAPI.PageIteratorLevel
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.getProperBackgroundColor
@@ -27,18 +29,15 @@ import org.fossify.gallery.databinding.ActivityTextSelectBinding
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.hideSystemUI
 import org.fossify.gallery.views.TextSelectionView
-import java.io.File
 import kotlin.concurrent.thread
 
-/** Finds the text in a photo with Tesseract, all on the device, and lets you select, copy and share it. */
+/** Finds the text in a photo with ML Kit, all on the device and offline, and lets you select, copy and share it. */
 class TextSelectActivity : SimpleActivity() {
     companion object {
         const val PATH = "path"
 
         // big enough for small print, small enough to keep recognition quick
         private const val MAX_SIDE = 2560
-        private const val MIN_CONFIDENCE = 40f
-        private const val LANGUAGE = "eng"
 
         private const val MENU_COPY = 1
         private const val MENU_SHARE = 2
@@ -46,9 +45,6 @@ class TextSelectActivity : SimpleActivity() {
     }
 
     private val binding by viewBinding(ActivityTextSelectBinding::inflate)
-
-    @Volatile
-    private var tess: TessBaseAPI? = null
 
     @Volatile
     private var isClosing = false
@@ -83,9 +79,10 @@ class TextSelectActivity : SimpleActivity() {
     override fun onBackPressedCompat(): Boolean {
         if (binding.textSelectionView.hasSelection) {
             binding.textSelectionView.clearSelection()
-            return true
+        } else {
+            finish()
         }
-        return false
+        return true
     }
 
     override fun finish() {
@@ -95,8 +92,6 @@ class TextSelectActivity : SimpleActivity() {
 
     override fun onDestroy() {
         isClosing = true
-        // the recognition thread may be recycling Tesseract at the same moment
-        runCatching { tess?.stop() }
         super.onDestroy()
     }
 
@@ -187,7 +182,7 @@ class TextSelectActivity : SimpleActivity() {
 
     // Glide applies the EXIF rotation and handles the same formats as the viewer, TIFF included
     private fun loadBitmap(path: String): Bitmap {
-        val bitmap = Glide.with(applicationContext)
+        return Glide.with(applicationContext)
             .asBitmap()
             .load(path)
             .format(DecodeFormat.PREFER_ARGB_8888)
@@ -196,83 +191,31 @@ class TextSelectActivity : SimpleActivity() {
             .override(MAX_SIDE, MAX_SIDE)
             .submit()
             .get()
-
-        // Tesseract only reads ARGB_8888 bitmaps
-        return if (bitmap.config == Bitmap.Config.ARGB_8888) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, false)
     }
 
     private fun recognize(bitmap: Bitmap): List<TextSelectionView.Word> {
-        val api = TessBaseAPI()
-        tess = api
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
-            if (!api.init(prepareTessData(), LANGUAGE)) {
-                return emptyList()
-            }
-
-            api.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
-            api.setVariable("user_defined_dpi", "300")
-            api.setImage(bitmap)
-            api.getUTF8Text() ?: return emptyList()
-            if (isClosing) {
-                return emptyList()
-            }
-
+            val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
             val words = ArrayList<TextSelectionView.Word>()
-            val iterator = api.getResultIterator() ?: return emptyList()
-            try {
-                iterator.begin()
-                do {
-                    val text = iterator.getUTF8Text(PageIteratorLevel.RIL_WORD)?.trim()
-                    val box = iterator.getBoundingRect(PageIteratorLevel.RIL_WORD)
-                    val isWord = !text.isNullOrEmpty() && box != null && !box.isEmpty &&
-                        iterator.confidence(PageIteratorLevel.RIL_WORD) >= MIN_CONFIDENCE
-                    if (isWord) {
-                        words.add(TextSelectionView.Word(text!!, box!!, " "))
-                    }
-
-                    val hasNext = iterator.next(PageIteratorLevel.RIL_WORD)
-                    // the text after a word depends on where the next word starts, keep the biggest break when words were skipped
-                    if (hasNext && words.isNotEmpty()) {
-                        val separator = when {
-                            iterator.isAtBeginningOf(PageIteratorLevel.RIL_BLOCK) -> "\n\n"
-                            iterator.isAtBeginningOf(PageIteratorLevel.RIL_TEXTLINE) -> "\n"
-                            else -> " "
-                        }
-                        val last = words.last()
-                        if (separatorRank(separator) > separatorRank(last.separator)) {
-                            last.separator = separator
+            // ML Kit gives blocks of lines of words, in reading order
+            for (block in result.textBlocks) {
+                for (line in block.lines) {
+                    for (element in line.elements) {
+                        val box = element.boundingBox ?: continue
+                        val text = element.text.trim()
+                        if (text.isNotEmpty() && !box.isEmpty) {
+                            words.add(TextSelectionView.Word(text, box, " "))
                         }
                     }
-                } while (hasNext && !isClosing)
-            } finally {
-                iterator.delete()
+                    words.lastOrNull()?.separator = "\n"
+                }
+                words.lastOrNull()?.separator = "\n\n"
             }
             return words
         } finally {
-            tess = null
-            api.recycle()
+            recognizer.close()
         }
-    }
-
-    private fun separatorRank(separator: String) = when (separator) {
-        "\n\n" -> 2
-        "\n" -> 1
-        else -> 0
-    }
-
-    // Tesseract reads its language file from storage, so copy it out of the APK once
-    private fun prepareTessData(): String {
-        val dataDir = File(filesDir, "tesseract")
-        val target = File(dataDir, "tessdata/$LANGUAGE.traineddata")
-        val assetPath = "tessdata/$LANGUAGE.traineddata"
-        val assetSize = assets.openFd(assetPath).use { it.length }
-        if (!target.exists() || target.length() != assetSize) {
-            target.parentFile?.mkdirs()
-            val temp = File(target.parentFile, "$LANGUAGE.tmp")
-            assets.open(assetPath).use { input -> temp.outputStream().use { input.copyTo(it) } }
-            temp.renameTo(target)
-        }
-        return dataDir.absolutePath
     }
 
     private fun copySelection() {

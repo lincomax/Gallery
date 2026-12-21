@@ -10,6 +10,14 @@
         tools:replace="android:maxSdkVersion" />
 
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
+    <!-- ML Kit text recognition runs offline, keep its libraries from adding network access -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -262,6 +270,7 @@
             android:name=".activities.TextSelectActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
             android:exported="false"
+            android:launchMode="singleTop"
             android:label="@string/select_text" />
 
         <activity
