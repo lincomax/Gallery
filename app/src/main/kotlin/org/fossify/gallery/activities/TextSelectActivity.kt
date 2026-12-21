@@ -212,25 +212,74 @@ class TextSelectActivity : SimpleActivity() {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
-            val words = ArrayList<TextSelectionView.Word>()
-            // ML Kit gives blocks of lines of words, in reading order
+            // ML Kit gives blocks of lines of words, but its block order jumps around on tables and lists,
+            // so collect the lines and put them back in reading order, top to bottom and left to right
+            val lines = ArrayList<OcrLine>()
             for (block in result.textBlocks) {
                 for (line in block.lines) {
-                    for (element in line.elements) {
-                        val box = element.boundingBox ?: continue
+                    val lineWords = line.elements.mapNotNull { element ->
+                        val box = element.boundingBox ?: return@mapNotNull null
                         val text = stripAccents(element.text).trim()
-                        if (text.isNotEmpty() && !box.isEmpty) {
-                            words.add(TextSelectionView.Word(text, box, " "))
-                        }
+                        if (text.isEmpty() || box.isEmpty) null else TextSelectionView.Word(text, box, " ")
                     }
-                    words.lastOrNull()?.separator = "\n"
+
+                    if (lineWords.isNotEmpty()) {
+                        val box = Rect(lineWords.first().box)
+                        lineWords.forEach { box.union(it.box) }
+                        lines.add(OcrLine(box, lineWords))
+                    }
                 }
-                words.lastOrNull()?.separator = "\n\n"
+            }
+
+            val words = ArrayList<TextSelectionView.Word>()
+            for (row in groupIntoRows(lines)) {
+                for (line in row) {
+                    words.addAll(line.words)
+                }
+                words.lastOrNull()?.separator = "\n"
             }
             return words
         } finally {
             recognizer.close()
         }
+    }
+
+    private class OcrLine(val box: Rect, val words: List<TextSelectionView.Word>)
+
+    // lines that sit side by side, like a number next to its description, form one row
+    private fun groupIntoRows(lines: List<OcrLine>): List<List<OcrLine>> {
+        val rows = ArrayList<MutableList<OcrLine>>()
+        for (line in lines.sortedBy { it.box.centerY() }) {
+            val row = rows.lastOrNull()
+            if (row != null && row.any { isSameRow(it.box, line.box) }) {
+                row.add(line)
+            } else {
+                rows.add(mutableListOf(line))
+            }
+        }
+        return rows.map { orderRow(it) }
+    }
+
+    // two lines are on the same row when they overlap by at least half the height of the shorter one
+    private fun isSameRow(a: Rect, b: Rect): Boolean {
+        val overlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+        return overlap > minOf(a.height(), b.height()) / 2
+    }
+
+    // within a row, go column by column from the left, and top to bottom inside a column (a cell can have two lines)
+    private fun orderRow(row: List<OcrLine>): List<OcrLine> {
+        val columns = ArrayList<MutableList<OcrLine>>()
+        var columnRight = Int.MIN_VALUE
+        for (line in row.sortedBy { it.box.left }) {
+            if (columns.isNotEmpty() && line.box.left < columnRight) {
+                columns.last().add(line)
+                columnRight = maxOf(columnRight, line.box.right)
+            } else {
+                columns.add(mutableListOf(line))
+                columnRight = line.box.right
+            }
+        }
+        return columns.flatMap { column -> column.sortedBy { it.box.top } }
     }
 
     // the Latin model sometimes misreads plain letters as accented ones, like ó or Ü, so read everything as plain letters
