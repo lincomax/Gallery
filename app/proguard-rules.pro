@@ -24,3 +24,13 @@ native <methods>;
 
 # TIFF decoder
 -keep class mil.nga.tiff.** { *; }
+
+# ML Kit text recognition, its components are created by name and its native engine calls back into Java
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-keep class com.google.firebase.components.** { *; }
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); *; }
+-keep class com.google.android.datatransport.** { *; }
+-keep class com.google.android.odml.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.internal.mlkit_**

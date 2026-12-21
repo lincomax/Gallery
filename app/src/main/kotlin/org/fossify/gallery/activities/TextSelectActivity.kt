@@ -149,12 +149,20 @@ class TextSelectActivity : SimpleActivity() {
 
     private fun findText(path: String) {
         thread {
-            val result = try {
-                val bitmap = loadBitmap(path)
-                bitmap to recognize(bitmap)
-            } catch (e: Exception) {
-                null
+            // load and read separately, so the photo still shows if reading the text fails
+            var bitmap: Bitmap? = null
+            var words: List<TextSelectionView.Word> = emptyList()
+            var error: Throwable? = null
+            try {
+                bitmap = loadBitmap(path)
+                words = recognize(bitmap)
+            } catch (e: Throwable) {
+                error = (e as? java.util.concurrent.ExecutionException)?.cause ?: e
             }
+
+            val loaded = bitmap
+            val found = words
+            val failure = error
 
             runOnUiThread {
                 if (isClosing || isDestroyed) {
@@ -162,19 +170,24 @@ class TextSelectActivity : SimpleActivity() {
                 }
 
                 binding.textSelectProgress.beGone()
-                if (result == null) {
-                    binding.textSelectStatus.setText(R.string.no_text_found)
-                    return@runOnUiThread
-                }
+                loaded?.let { binding.textSelectionView.setContent(it, found) }
+                when {
+                    failure != null -> {
+                        // debug builds show what went wrong, to make failures easy to track down
+                        val reason = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
+                        binding.textSelectStatus.text = getString(R.string.text_reading_failed, reason)
+                        binding.textSelectStatusHolder.beVisible()
+                    }
 
-                val (bitmap, words) = result
-                binding.textSelectionView.setContent(bitmap, words)
-                if (words.isEmpty()) {
-                    binding.textSelectStatus.setText(R.string.no_text_found)
-                    binding.textSelectStatusHolder.beVisible()
-                } else {
-                    binding.textSelectStatusHolder.beGone()
-                    toast(R.string.select_text_hint)
+                    found.isEmpty() -> {
+                        binding.textSelectStatus.setText(R.string.no_text_found)
+                        binding.textSelectStatusHolder.beVisible()
+                    }
+
+                    else -> {
+                        binding.textSelectStatusHolder.beGone()
+                        toast(R.string.select_text_hint)
+                    }
                 }
             }
         }
