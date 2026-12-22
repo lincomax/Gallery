@@ -37,8 +37,8 @@ class TextSelectActivity : SimpleActivity() {
     companion object {
         const val PATH = "path"
 
-        // big enough for small print, small enough to keep recognition quick
-        private const val MAX_SIDE = 2560
+        // full resolution for phone photos, small print reads much better that way; only very large images get shrunk
+        private const val MAX_SIDE = 4096
         private val ACCENTS = Regex("\\p{Mn}+")
 
         private const val MENU_COPY = 1
@@ -232,7 +232,7 @@ class TextSelectActivity : SimpleActivity() {
             }
 
             val words = ArrayList<TextSelectionView.Word>()
-            for (row in groupIntoRows(lines)) {
+            for (row in groupIntoRows(joinPieces(lines))) {
                 for (line in row) {
                     words.addAll(line.words)
                 }
@@ -245,6 +245,31 @@ class TextSelectActivity : SimpleActivity() {
     }
 
     private class OcrLine(val box: Rect, val words: List<TextSelectionView.Word>)
+
+    // ML Kit can break one printed line into pieces where words are far apart, join pieces at the same height back together
+    private fun joinPieces(pieces: List<OcrLine>): List<OcrLine> {
+        val joined = ArrayList<OcrLine>()
+        for (piece in pieces.sortedBy { it.box.left }) {
+            val line = joined.firstOrNull { isSamePrintedLine(it.box, piece.box) }
+            if (line == null) {
+                joined.add(piece)
+            } else {
+                val box = Rect(line.box)
+                box.union(piece.box)
+                joined[joined.indexOf(line)] = OcrLine(box, line.words + piece.words)
+            }
+        }
+        return joined
+    }
+
+    // same height on the page, similar text size, and close enough that nothing else sits between them
+    private fun isSamePrintedLine(line: Rect, piece: Rect): Boolean {
+        val shorter = minOf(line.height(), piece.height())
+        val taller = maxOf(line.height(), piece.height())
+        val overlap = minOf(line.bottom, piece.bottom) - maxOf(line.top, piece.top)
+        val gap = piece.left - line.right
+        return taller < shorter * 1.6f && overlap > shorter * 0.6f && gap > -shorter && gap < taller * 4
+    }
 
     // lines that sit side by side, like a number next to its description, form one row
     private fun groupIntoRows(lines: List<OcrLine>): List<List<OcrLine>> {
