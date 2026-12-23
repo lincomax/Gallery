@@ -17,6 +17,7 @@ import com.bumptech.glide.load.DecodeFormat
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.fossify.commons.extensions.beGone
@@ -28,8 +29,12 @@ import org.fossify.gallery.R
 import org.fossify.gallery.databinding.ActivityTextSelectBinding
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.hideSystemUI
+import org.fossify.gallery.helpers.OcrLayout
+import org.fossify.gallery.helpers.OcrLine
+import org.fossify.gallery.helpers.OcrWord
 import org.fossify.gallery.views.TextSelectionView
 import java.text.Normalizer
+import java.util.concurrent.ExecutionException
 import kotlin.concurrent.thread
 
 /** Finds the text in a photo with ML Kit, all on the device and offline, and lets you select, copy and share it. */
@@ -40,6 +45,7 @@ class TextSelectActivity : SimpleActivity() {
         // full resolution for phone photos, small print reads much better that way; only very large images get shrunk
         private const val MAX_SIDE = 4096
         private val ACCENTS = Regex("\\p{Mn}+")
+        private val OTHER_LETTERS = mapOf('ø' to 'o', 'Ø' to 'O', 'đ' to 'd', 'Đ' to 'D', 'ł' to 'l', 'Ł' to 'L', 'ı' to 'i', 'ß' to 'B')
 
         private const val MENU_COPY = 1
         private const val MENU_SHARE = 2
@@ -151,45 +157,38 @@ class TextSelectActivity : SimpleActivity() {
 
     private fun findText(path: String) {
         thread {
-            // load and read separately, so the photo still shows if reading the text fails
+            // step by step, so the photo still shows if reading the text fails
             var bitmap: Bitmap? = null
-            var words: List<TextSelectionView.Word> = emptyList()
+            var rows = emptyList<List<OcrWord>>()
             var error: Throwable? = null
             try {
                 bitmap = loadBitmap(path)
-                words = recognize(bitmap)
+                rows = recognize(bitmap)
             } catch (e: Throwable) {
-                error = (e as? java.util.concurrent.ExecutionException)?.cause ?: e
+                error = (e as? ExecutionException)?.cause ?: e
             }
 
             val loaded = bitmap
-            val found = words
-            val failure = error
+            val found = rows.flatMap { row ->
+                row.mapIndexed { index, word -> TextSelectionView.Word(word.text, word.box, if (index == row.lastIndex) "\n" else " ") }
+            }
+
+            // debug builds show what went wrong, to make failures easy to track down
+            val failure = error?.let { getString(R.string.text_reading_failed, "${it.javaClass.simpleName}: ${it.message.orEmpty()}") }
 
             runOnUiThread {
                 if (isClosing || isDestroyed) {
                     return@runOnUiThread
                 }
 
-                binding.textSelectProgress.beGone()
                 loaded?.let { binding.textSelectionView.setContent(it, found) }
-                when {
-                    failure != null -> {
-                        // debug builds show what went wrong, to make failures easy to track down
-                        val reason = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
-                        binding.textSelectStatus.text = getString(R.string.text_reading_failed, reason)
-                        binding.textSelectStatusHolder.beVisible()
-                    }
-
-                    found.isEmpty() -> {
-                        binding.textSelectStatus.setText(R.string.no_text_found)
-                        binding.textSelectStatusHolder.beVisible()
-                    }
-
-                    else -> {
-                        binding.textSelectStatusHolder.beGone()
-                        toast(R.string.select_text_hint)
-                    }
+                binding.textSelectProgress.beGone()
+                if (found.isEmpty()) {
+                    binding.textSelectStatus.text = failure ?: getString(R.string.no_text_found)
+                    binding.textSelectStatusHolder.beVisible()
+                } else {
+                    binding.textSelectStatusHolder.beGone()
+                    toast(failure ?: getString(R.string.select_text_hint))
                 }
             }
         }
@@ -208,108 +207,30 @@ class TextSelectActivity : SimpleActivity() {
             .get()
     }
 
-    private fun recognize(bitmap: Bitmap): List<TextSelectionView.Word> {
+    private fun recognize(bitmap: Bitmap): List<List<OcrWord>> {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
-            val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
-            // ML Kit gives blocks of lines of words, but its block order jumps around on tables and lists,
-            // so collect the lines and put them back in reading order, top to bottom and left to right
-            val lines = ArrayList<OcrLine>()
-            for (block in result.textBlocks) {
-                for (line in block.lines) {
-                    val lineWords = line.elements.mapNotNull { element ->
-                        val box = element.boundingBox ?: return@mapNotNull null
-                        val text = stripAccents(element.text).trim()
-                        if (text.isEmpty() || box.isEmpty) null else TextSelectionView.Word(text, box, " ")
-                    }
-
-                    if (lineWords.isNotEmpty()) {
-                        val box = Rect(lineWords.first().box)
-                        lineWords.forEach { box.union(it.box) }
-                        lines.add(OcrLine(box, lineWords))
-                    }
-                }
+            val blocks = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).textBlocks
+            val tilt = OcrLayout.getTilt(blocks.flatMap { it.lines }.mapNotNull { it.cornerPoints })
+            val lines = blocks.flatMapIndexed { index, block ->
+                block.lines.map { line -> line.elements.mapNotNull { getWord(it, tilt) } }.filter { it.isNotEmpty() }.map { OcrLine(index, it) }
             }
-
-            val words = ArrayList<TextSelectionView.Word>()
-            for (row in groupIntoRows(joinPieces(lines))) {
-                for (line in row) {
-                    words.addAll(line.words)
-                }
-                words.lastOrNull()?.separator = "\n"
-            }
-            return words
+            return OcrLayout.getRows(lines)
         } finally {
             recognizer.close()
         }
     }
 
-    private class OcrLine(val box: Rect, val words: List<TextSelectionView.Word>)
-
-    // ML Kit can break one printed line into pieces where words are far apart, join pieces at the same height back together
-    private fun joinPieces(pieces: List<OcrLine>): List<OcrLine> {
-        val joined = ArrayList<OcrLine>()
-        for (piece in pieces.sortedBy { it.box.left }) {
-            val line = joined.firstOrNull { isSamePrintedLine(it.box, piece.box) }
-            if (line == null) {
-                joined.add(piece)
-            } else {
-                val box = Rect(line.box)
-                box.union(piece.box)
-                joined[joined.indexOf(line)] = OcrLine(box, line.words + piece.words)
-            }
-        }
-        return joined
-    }
-
-    // same height on the page, similar text size, and close enough that nothing else sits between them
-    private fun isSamePrintedLine(line: Rect, piece: Rect): Boolean {
-        val shorter = minOf(line.height(), piece.height())
-        val taller = maxOf(line.height(), piece.height())
-        val overlap = minOf(line.bottom, piece.bottom) - maxOf(line.top, piece.top)
-        val gap = piece.left - line.right
-        return taller < shorter * 1.6f && overlap > shorter * 0.6f && gap > -shorter && gap < taller * 4
-    }
-
-    // lines that sit side by side, like a number next to its description, form one row
-    private fun groupIntoRows(lines: List<OcrLine>): List<List<OcrLine>> {
-        val rows = ArrayList<MutableList<OcrLine>>()
-        for (line in lines.sortedBy { it.box.centerY() }) {
-            val row = rows.lastOrNull()
-            if (row != null && row.any { isSameRow(it.box, line.box) }) {
-                row.add(line)
-            } else {
-                rows.add(mutableListOf(line))
-            }
-        }
-        return rows.map { orderRow(it) }
-    }
-
-    // two lines are on the same row when they overlap by at least half the height of the shorter one
-    private fun isSameRow(a: Rect, b: Rect): Boolean {
-        val overlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
-        return overlap > minOf(a.height(), b.height()) / 2
-    }
-
-    // within a row, go column by column from the left, and top to bottom inside a column (a cell can have two lines)
-    private fun orderRow(row: List<OcrLine>): List<OcrLine> {
-        val columns = ArrayList<MutableList<OcrLine>>()
-        var columnRight = Int.MIN_VALUE
-        for (line in row.sortedBy { it.box.left }) {
-            if (columns.isNotEmpty() && line.box.left < columnRight) {
-                columns.last().add(line)
-                columnRight = maxOf(columnRight, line.box.right)
-            } else {
-                columns.add(mutableListOf(line))
-                columnRight = line.box.right
-            }
-        }
-        return columns.flatMap { column -> column.sortedBy { it.box.top } }
+    private fun getWord(element: Text.Element, tilt: Double): OcrWord? {
+        val box = element.boundingBox ?: return null
+        val text = stripAccents(element.text).trim()
+        return if (text.isEmpty() || box.isEmpty) null else OcrLayout.levelWord(text, box, element.cornerPoints, tilt)
     }
 
     // the Latin model sometimes misreads plain letters as accented ones, like ó or Ü, so read everything as plain letters
     private fun stripAccents(text: String): String {
-        return Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "")
+        val plain = Normalizer.normalize(text, Normalizer.Form.NFD).replace(ACCENTS, "")
+        return plain.map { OTHER_LETTERS[it] ?: it }.joinToString("")
     }
 
     private fun copySelection() {

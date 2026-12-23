@@ -25,7 +25,7 @@ import kotlin.math.min
  */
 class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, attrs) {
     /** One recognized word, its box in bitmap pixels and the text that follows it (space or line break). */
-    class Word(val text: String, val box: Rect, var separator: String)
+    class Word(val text: String, val box: Rect, val separator: String)
 
     var onSelectionChanged: (() -> Unit)? = null
 
