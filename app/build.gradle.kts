@@ -75,6 +75,10 @@ android {
         }
         release {
             applicationIdSuffix = ".fork.ocr"
+            // arm64 phones only, text recognition for every processor type makes the APK almost three times as big
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

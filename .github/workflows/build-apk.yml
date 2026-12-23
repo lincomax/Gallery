@@ -45,12 +45,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ inputs.notes }}
         run: |
-          [ -n "$NOTES" ] || NOTES="Debug build of the ocr-debug branch, based on $VERSION. Installs alongside the fork as Gallery OCR."
+          [ -n "$NOTES" ] || NOTES="Debug build of the ocr-debug branch for arm64 phones, based on $VERSION. Installs alongside the fork as Gallery OCR."
           TAG="ocr-debug-${{ github.run_number }}"
-          APK="gallery-ocr-debug-${{ github.run_number }}.apk"
+          APK="gallery-ocr-debug-${{ github.run_number }}-arm64.apk"
           cp app/build/outputs/apk/foss/release/*.apk "$APK"
           gh release create "$TAG" "$APK" \
             --target "${{ github.sha }}" \
-            --title "Gallery OCR debug ${{ github.run_number }}" \
+            --title "Gallery OCR debug ${{ github.run_number }} (arm64)" \
             --notes "$NOTES" \
             --prerelease
