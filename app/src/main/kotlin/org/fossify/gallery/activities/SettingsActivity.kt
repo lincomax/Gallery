@@ -197,6 +197,7 @@ class SettingsActivity : SimpleActivity() {
         setupFileThumbnailStyle()
         setupFolderThumbnailStyle()
         setupHiddenPathPrefixes()
+        setupTextToKeep()
         setupKeepLastModified()
         setupEnablePullToRefresh()
         setupAllowZoomingImages()
@@ -674,6 +675,17 @@ class SettingsActivity : SimpleActivity() {
     private fun getHiddenPathPrefixesText() =
         config.getHiddenPathPrefixList().joinToString("\n").ifEmpty { getString(org.fossify.commons.R.string.none) }
 
+    private fun setupTextToKeep() {
+        binding.settingsTextToKeep.text = getTextToKeepText()
+        binding.settingsTextToKeepHolder.setOnClickListener {
+            TextToKeepDialog(this) {
+                binding.settingsTextToKeep.text = getTextToKeepText()
+            }
+        }
+    }
+
+    private fun getTextToKeepText() = config.getTextToKeepList().joinToString(", ").ifEmpty { getString(org.fossify.commons.R.string.none) }
+
     private fun setupKeepLastModified() {
         binding.settingsKeepLastModified.isChecked = config.keepLastModified
         binding.settingsKeepLastModifiedHolder.setOnClickListener {
@@ -1092,6 +1104,7 @@ class SettingsActivity : SimpleActivity() {
                 put(SHOW_MOTION_PREVIEWS, config.showMotionPreviews)
                 put(CUSTOM_FOLDERS_ORDER, config.customFoldersOrder)
                 put(HIDDEN_PATH_PREFIXES, config.hiddenPathPrefixes)
+                put(TEXT_TO_KEEP, config.textToKeep)
                 putAll(config.getFolderSpecificSettings())
             }
 
@@ -1269,6 +1282,7 @@ class SettingsActivity : SimpleActivity() {
                 SHOW_MOTION_PREVIEWS -> config.showMotionPreviews = value.toBoolean()
                 CUSTOM_FOLDERS_ORDER -> config.customFoldersOrder = value.toString()
                 HIDDEN_PATH_PREFIXES -> config.hiddenPathPrefixes = value.toString()
+                TEXT_TO_KEEP -> config.textToKeep = value.toString()
                 ALBUM_COVERS -> {
                     val existingCovers = config.parseAlbumCovers()
                     val existingCoverPaths = existingCovers.map { it.path }.toMutableList() as ArrayList<String>

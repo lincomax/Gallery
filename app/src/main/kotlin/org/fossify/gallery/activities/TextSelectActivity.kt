@@ -29,12 +29,15 @@ import org.fossify.gallery.R
 import org.fossify.gallery.databinding.ActivityTextSelectBinding
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.hideSystemUI
+import org.fossify.gallery.helpers.OcrCorrector
+import org.fossify.gallery.helpers.OcrDictionary
 import org.fossify.gallery.helpers.OcrLayout
 import org.fossify.gallery.helpers.OcrLine
 import org.fossify.gallery.helpers.OcrWord
 import org.fossify.gallery.views.TextSelectionView
 import java.text.Normalizer
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
 
 /** Finds the text in a photo with ML Kit, all on the device and offline, and lets you select, copy and share it. */
@@ -44,6 +47,7 @@ class TextSelectActivity : SimpleActivity() {
 
         // full resolution for phone photos, small print reads much better that way; only very large images get shrunk
         private const val MAX_SIDE = 4096
+        private const val WORDS = "ocr/words_en.txt"
         private val ACCENTS = Regex("\\p{Mn}+")
         private val OTHER_LETTERS = mapOf('ø' to 'o', 'Ø' to 'O', 'đ' to 'd', 'Đ' to 'D', 'ł' to 'l', 'Ł' to 'L', 'ı' to 'i', 'ß' to 'B')
 
@@ -156,14 +160,19 @@ class TextSelectActivity : SimpleActivity() {
     }
 
     private fun findText(path: String) {
+        // loading the words takes a moment, so that happens while the photo is being read
+        val corrector = FutureTask { OcrCorrector(OcrDictionary(assets.open(WORDS)), config.getTextToKeepList()) }
+        thread { corrector.run() }
+
         thread {
-            // step by step, so the photo still shows if reading the text fails
+            // step by step, so the photo still shows if reading the text fails, and the text if correcting it fails
             var bitmap: Bitmap? = null
             var rows = emptyList<List<OcrWord>>()
             var error: Throwable? = null
             try {
                 bitmap = loadBitmap(path)
                 rows = recognize(bitmap)
+                rows = corrector.get().correct(rows)
             } catch (e: Throwable) {
                 error = (e as? ExecutionException)?.cause ?: e
             }

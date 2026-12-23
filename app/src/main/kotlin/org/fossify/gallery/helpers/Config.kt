@@ -625,6 +625,13 @@ class Config(context: Context) : BaseConfig(context) {
 
     fun getHiddenPathPrefixList() = hiddenPathPrefixes.split("|||").filter { it.isNotEmpty() }
 
+    // words that Select text doesn't correct, separated by spaces
+    var textToKeep: String
+        get() = prefs.getString(TEXT_TO_KEEP, "")!!
+        set(textToKeep) = prefs.edit().putString(TEXT_TO_KEEP, textToKeep).apply()
+
+    fun getTextToKeepList() = textToKeep.split(" ").filter { it.isNotEmpty() }
+
     var avoidShowingAllFilesPrompt: Boolean
         get() = prefs.getBoolean(AVOID_SHOWING_ALL_FILES_PROMPT, false)
         set(avoidShowingAllFilesPrompt) = prefs.edit().putBoolean(AVOID_SHOWING_ALL_FILES_PROMPT, avoidShowingAllFilesPrompt).apply()
