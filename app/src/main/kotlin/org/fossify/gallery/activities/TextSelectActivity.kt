@@ -12,6 +12,8 @@ import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.DecodeFormat
 import com.bumptech.glide.load.resource.bitmap.DownsampleStrategy
@@ -23,12 +25,13 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.getProperBackgroundColor
+import org.fossify.commons.extensions.insetsController
+import org.fossify.commons.extensions.setNavigationBarAppearance
 import org.fossify.commons.extensions.toast
 import org.fossify.commons.extensions.viewBinding
 import org.fossify.gallery.R
 import org.fossify.gallery.databinding.ActivityTextSelectBinding
 import org.fossify.gallery.extensions.config
-import org.fossify.gallery.extensions.hideSystemUI
 import org.fossify.gallery.helpers.OcrCorrector
 import org.fossify.gallery.helpers.OcrDictionary
 import org.fossify.gallery.helpers.OcrLayout
@@ -64,13 +67,14 @@ class TextSelectActivity : SimpleActivity() {
 
     private var actionMode: ActionMode? = null
     private val selectionBounds = Rect()
+    private val backgroundColor get() = if (config.blackBackground) Color.BLACK else getProperBackgroundColor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(binding.root)
-        // open in place over the photo, with the viewer's background and no bars, so it feels like the same screen
+        // open in place over the photo, with the viewer's background and no top bar, so it feels like the same screen
         overridePendingTransition(0, 0)
-        binding.root.setBackgroundColor(if (config.blackBackground) Color.BLACK else getProperBackgroundColor())
+        binding.root.setBackgroundColor(backgroundColor)
 
         val path = intent.getStringExtra(PATH)
         if (path == null) {
@@ -79,13 +83,24 @@ class TextSelectActivity : SimpleActivity() {
         }
 
         binding.textSelectionView.onSelectionChanged = { updateActionMode() }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.textSelectionView) { _, insets ->
+            // the navigation buttons, there is nothing in the way with gestures
+            val covered = insets.getInsets(WindowInsetsCompat.Type.tappableElement())
+            binding.textSelectionView.setCoveredEdges(covered.left, covered.right, covered.bottom)
+            insets
+        }
 
         findText(path)
     }
 
+    // full screen, but with the navigation bar, since tapping doesn't bring it back here like it does in the viewer
     override fun onResume() {
         super.onResume()
-        hideSystemUI()
+        window.setNavigationBarAppearance(backgroundColor)
+        window.insetsController().apply {
+            hide(WindowInsetsCompat.Type.statusBars())
+            show(WindowInsetsCompat.Type.navigationBars())
+        }
     }
 
     // back clears a selection first, then returns to the photo

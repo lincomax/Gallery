@@ -42,7 +42,6 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
 
     private val matrix = Matrix()
-    private val inverse = Matrix()
     private val tmpRect = RectF()
     private val handleRadius = 11 * density
     private val handleTouchRadius = 32 * density
@@ -56,11 +55,16 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
     private var drag = Drag.NONE
     private var downX = 0f
     private var downY = 0f
+    private var hasMoved = false
+    private var isOnHandle = false
     private var anchor = -1
 
-    val hasWords get() = words.isNotEmpty()
+    // from the finger to the end of the selected text, while its handle is moved
+    private var grabX = 0f
+    private var grabY = 0f
+
     val hasSelection get() = selStart >= 0
-    val isDragging get() = drag == Drag.RANGE || drag == Drag.START || drag == Drag.END
+    val isDragging get() = hasMoved && drag != Drag.NONE
 
     /** The selected words and handles in view pixels, so the floating Copy/Share bar can sit above them. */
     fun getSelectionBounds(out: Rect) {
@@ -126,6 +130,13 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
         updateMatrix()
     }
 
+    /** The edges that are below the navigation buttons, where text couldn't be tapped. */
+    fun setCoveredEdges(left: Int, right: Int, bottom: Int) {
+        setPadding(left, 0, right, bottom)
+        updateMatrix()
+        invalidate()
+    }
+
     // fit the photo inside the view, centered, like the viewer does
     private fun updateMatrix() {
         val bmp = bitmap ?: return
@@ -133,10 +144,18 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
             return
         }
 
-        val scale = min(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
-        matrix.setScale(scale, scale)
-        matrix.postTranslate((width - bmp.width * scale) / 2f, (height - bmp.height * scale) / 2f)
-        matrix.invert(inverse)
+        val photo = RectF(0f, 0f, bmp.width.toFloat(), bmp.height.toFloat())
+        matrix.setRectToRect(photo, RectF(0f, 0f, width.toFloat(), height.toFloat()), Matrix.ScaleToFit.CENTER)
+
+        // only move it when a part would be covered, so it usually stays where it was in the viewer
+        val uncovered = RectF(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), (height - paddingBottom).toFloat())
+        if (!uncovered.contains(RectF().also { matrix.mapRect(it, photo) })) {
+            matrix.setRectToRect(photo, uncovered, Matrix.ScaleToFit.CENTER)
+        }
+
+        if (hasSelection) {
+            onSelectionChanged?.invoke()
+        }
     }
 
     private fun screenBox(word: Word): RectF {
@@ -157,36 +176,28 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
         }
 
         if (selStart >= 0) {
-            val start = startHandle()
-            val end = endHandle()
-            drawHandle(canvas, start[0], start[1], true)
-            drawHandle(canvas, end[0], end[1], false)
+            drawHandle(canvas, true)
+            drawHandle(canvas, false)
         }
     }
 
     // a round handle hanging below the corner of the selection, with a pointed side toward the text
-    private fun drawHandle(canvas: Canvas, x: Float, y: Float, isStart: Boolean) {
-        val cx = if (isStart) x - handleRadius else x + handleRadius
-        val cy = y + handleRadius
-        canvas.drawCircle(cx, cy, handleRadius, handlePaint)
-        val left = if (isStart) cx else x
-        canvas.drawRect(left, y, left + handleRadius, y + handleRadius, handlePaint)
+    private fun drawHandle(canvas: Canvas, isStart: Boolean) {
+        val box = screenBox(words[if (isStart) selStart else selEnd])
+        val cx = if (isStart) box.left - handleRadius else box.right + handleRadius
+        val left = if (isStart) cx else box.right
+        canvas.drawCircle(cx, box.bottom + handleRadius, handleRadius, handlePaint)
+        canvas.drawRect(left, box.bottom, left + handleRadius, box.bottom + handleRadius, handlePaint)
     }
 
-    private fun startHandle(): FloatArray {
-        val box = screenBox(words[selStart])
-        return floatArrayOf(box.left, box.bottom)
-    }
+    private fun distanceToHandle(isStart: Boolean, x: Float, y: Float): Float {
+        if (selStart < 0) {
+            return Float.MAX_VALUE
+        }
 
-    private fun endHandle(): FloatArray {
-        val box = screenBox(words[selEnd])
-        return floatArrayOf(box.right, box.bottom)
-    }
-
-    private fun isNearHandle(handle: FloatArray, isStart: Boolean, x: Float, y: Float): Boolean {
-        val cx = if (isStart) handle[0] - handleRadius else handle[0] + handleRadius
-        val cy = handle[1] + handleRadius
-        return hypot(x - cx, y - cy) <= handleTouchRadius
+        val box = screenBox(words[if (isStart) selStart else selEnd])
+        val cx = if (isStart) box.left - handleRadius else box.right + handleRadius
+        return hypot(x - cx, y - box.bottom - handleRadius)
     }
 
     // the word under the finger, with a little room around each word so small text is easier to hit
@@ -232,37 +243,47 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
             return false
         }
 
-        // handles sit a bit below the text, so they are checked in screen space before mapping to words
         val x = event.x
         val y = event.y
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = x
                 downY = y
-                drag = when {
-                    selStart >= 0 && isNearHandle(endHandle(), false, x, y) -> Drag.END
-                    selStart >= 0 && isNearHandle(startHandle(), true, x, y) -> Drag.START
-                    else -> Drag.PENDING
-                }
-                anchor = if (drag == Drag.START) selEnd else if (drag == Drag.END) selStart else wordAt(x, y)
+                hasMoved = false
                 parent?.requestDisallowInterceptTouchEvent(true)
-                if (isDragging) {
-                    onSelectionChanged?.invoke()
+
+                val toStart = distanceToHandle(true, x, y)
+                val toEnd = distanceToHandle(false, x, y)
+                // touching a handle without moving it shouldn't lose a longer selection
+                isOnHandle = selStart != selEnd && min(toStart, toEnd) <= handleRadius * 1.25f
+                drag = when {
+                    min(toStart, toEnd) > handleTouchRadius -> Drag.PENDING
+                    toStart < toEnd -> Drag.START
+                    else -> Drag.END
+                }
+
+                anchor = if (drag == Drag.START) selEnd else if (drag == Drag.END) selStart else wordAt(x, y)
+                if (drag != Drag.PENDING) {
+                    val box = screenBox(words[if (drag == Drag.START) selStart else selEnd])
+                    grabX = (if (drag == Drag.START) box.left else box.right) - x
+                    grabY = box.centerY() - y
                 }
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (drag == Drag.PENDING && (abs(x - downX) > touchSlop || abs(y - downY) > touchSlop)) {
-                    drag = if (anchor >= 0) Drag.RANGE else Drag.NONE
+                if (!hasMoved && (abs(x - downX) > touchSlop || abs(y - downY) > touchSlop)) {
+                    hasMoved = true
+                    if (drag == Drag.PENDING) {
+                        drag = if (anchor >= 0) Drag.RANGE else Drag.NONE
+                    }
+
                     if (isDragging) {
                         onSelectionChanged?.invoke()
                     }
                 }
 
-                if (drag == Drag.RANGE || drag == Drag.START || drag == Drag.END) {
-                    // the finger hides the text under it, so follow a point a little above the finger when moving a handle
-                    val targetY = if (drag == Drag.RANGE) y else y - handleRadius * 2
-                    val word = nearestWord(x, targetY)
+                if (isDragging) {
+                    val word = if (drag == Drag.RANGE) nearestWord(x, y) else nearestWord(x + grabX, y + grabY)
                     if (word >= 0) {
                         setSelection(anchor, word)
                     }
@@ -271,9 +292,12 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
 
             MotionEvent.ACTION_UP -> {
                 val wasDragging = isDragging
-                if (drag == Drag.PENDING) {
-                    if (anchor >= 0) setSelection(anchor, anchor) else clearSelection()
+                if (!hasMoved && !isOnHandle) {
+                    // a tap selects a word, also when that is next to a handle
+                    val word = wordAt(x, y)
+                    if (word >= 0) setSelection(word, word) else if (drag == Drag.PENDING) clearSelection()
                 }
+
                 drag = Drag.NONE
                 if (wasDragging || hasSelection) {
                     onSelectionChanged?.invoke()
