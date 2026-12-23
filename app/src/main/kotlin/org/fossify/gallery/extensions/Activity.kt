@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ContentProviderOperation
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Bitmap.CompressFormat
 import android.graphics.BitmapFactory
@@ -97,8 +98,31 @@ fun Activity.launchGesturePlayer(path: String, extras: HashMap<String, Boolean> 
 }
 
 fun Activity.openEditor(path: String, forceChooser: Boolean = false) {
+    if (path.startsWith("content://")) {
+        openUriEditor(path.toUri(), forceChooser)
+        return
+    }
+
     val newPath = path.removePrefix("file://")
     openEditorIntent(newPath, forceChooser, BuildConfig.APPLICATION_ID)
+}
+
+// links from other apps are often view only, passing on write access without having it throws a SecurityException
+private fun Activity.openUriEditor(uri: Uri, forceChooser: Boolean) {
+    val intent = Intent(Intent.ACTION_EDIT).apply {
+        setDataAndType(uri, getUriMimeType(uri.toString(), uri))
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (hasWriteAccess(uri)) {
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
+    }
+
+    val chooserTitle = getString(org.fossify.commons.R.string.edit_with)
+    launchActivityIntent(if (forceChooser) Intent.createChooser(intent, chooserTitle) else intent)
+}
+
+fun Activity.hasWriteAccess(uri: Uri): Boolean {
+    return checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
 }
 
 fun Activity.launchCamera() {
@@ -1045,7 +1069,7 @@ fun BaseSimpleActivity.ensureWritablePath(
 
 fun Activity.proposeNewFilePath(uri: Uri): Pair<String, Boolean> {
     var newPath = applicationContext.getRealPathFromURI(uri) ?: ""
-    if (newPath.startsWith("/mnt/")) {
+    if (newPath.startsWith("/mnt/") || !getDoesFilePathExist(newPath)) {
         newPath = ""
     }
 

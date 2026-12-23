@@ -33,6 +33,7 @@ import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.checkAppSideloading
 import org.fossify.commons.extensions.getCompressionFormat
+import org.fossify.commons.extensions.getDoesFilePathExist
 import org.fossify.commons.extensions.getFileOutputStream
 import org.fossify.commons.extensions.getFilenameFromPath
 import org.fossify.commons.extensions.getProperBackgroundColor
@@ -64,6 +65,7 @@ import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.ensureWritablePath
 import org.fossify.gallery.extensions.fixDateTaken
 import org.fossify.gallery.extensions.getCompressionFormatFromUri
+import org.fossify.gallery.extensions.hasWriteAccess
 import org.fossify.gallery.extensions.openEditor
 import org.fossify.gallery.extensions.proposeNewFilePath
 import org.fossify.gallery.extensions.readExif
@@ -207,7 +209,8 @@ class EditActivity : BaseCropActivity() {
                 else -> Uri.fromFile(File(realPath))
             }
         } else {
-            (getRealPathFromURI(uri!!))?.apply {
+            // other apps can report a path that only they can open
+            getRealPathFromURI(uri!!)?.takeIf { getDoesFilePathExist(it) }?.apply {
                 uri = Uri.fromFile(File(this))
             }
         }
@@ -227,6 +230,11 @@ class EditActivity : BaseCropActivity() {
                 binding.bottomEditorCropRotateActions.root.layoutParams = params
             }
 
+            binding.editorToolbar.menu.findItem(R.id.overwrite_original).isVisible = false
+        }
+
+        // a view only photo from another app can be saved just as a new file
+        if (saveUri.scheme == "content" && !hasWriteAccess(saveUri)) {
             binding.editorToolbar.menu.findItem(R.id.overwrite_original).isVisible = false
         }
 
