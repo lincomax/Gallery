@@ -201,41 +201,30 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
     }
 
     // the word under the finger, with a little room around each word so small text is easier to hit
-    private fun wordAt(x: Float, y: Float): Int {
-        var best = -1
-        var bestDistance = Float.MAX_VALUE
-        words.forEachIndexed { index, word ->
-            val distance = distanceToBox(screenBox(word), x, y)
-            if (distance <= tapSlop && distance < bestDistance) {
-                best = index
-                bestDistance = distance
-            }
-        }
-        return best
-    }
+    private fun wordAt(x: Float, y: Float) = closestWord(y, tapSlop) { hypot(getGap(x, it.left, it.right), getGap(y, it.top, it.bottom)) }
 
     // while dragging, the selection follows the closest word, preferring words on the same line as the finger
-    private fun nearestWord(x: Float, y: Float): Int {
+    private fun nearestWord(x: Float, y: Float) = closestWord(y, Float.MAX_VALUE) { getGap(x, it.left, it.right) + getGap(y, it.top, it.bottom) * 3 }
+
+    // the boxes of two lines overlap when the photo is tilted, so for a point inside both it's the one with its middle closer
+    private fun closestWord(y: Float, maxDistance: Float, getDistance: (RectF) -> Float): Int {
         var best = -1
-        var bestDistance = Float.MAX_VALUE
+        var bestDistance = maxDistance
+        var bestMiddle = Float.MAX_VALUE
         words.forEachIndexed { index, word ->
             val box = screenBox(word)
-            val dx = if (x < box.left) box.left - x else if (x > box.right) x - box.right else 0f
-            val dy = if (y < box.top) box.top - y else if (y > box.bottom) y - box.bottom else 0f
-            val distance = dx + dy * 3
-            if (distance < bestDistance) {
+            val distance = getDistance(box)
+            val toMiddle = abs(box.centerY() - y)
+            if (distance < bestDistance || (distance == bestDistance && toMiddle < bestMiddle)) {
                 best = index
                 bestDistance = distance
+                bestMiddle = toMiddle
             }
         }
         return best
     }
 
-    private fun distanceToBox(box: RectF, x: Float, y: Float): Float {
-        val dx = max(0f, max(box.left - x, x - box.right))
-        val dy = max(0f, max(box.top - y, y - box.bottom))
-        return hypot(dx, dy)
-    }
+    private fun getGap(value: Float, from: Float, to: Float) = max(0f, max(from - value, value - to))
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -293,8 +282,8 @@ class TextSelectionView(context: Context, attrs: AttributeSet?) : View(context, 
             MotionEvent.ACTION_UP -> {
                 val wasDragging = isDragging
                 if (!hasMoved && !isOnHandle) {
-                    // a tap selects a word, also when that is next to a handle
-                    val word = wordAt(x, y)
+                    // a tap selects the word where the finger went down, also when that is next to a handle
+                    val word = wordAt(downX, downY)
                     if (word >= 0) setSelection(word, word) else if (drag == Drag.PENDING) clearSelection()
                 }
 
