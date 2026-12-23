@@ -75,6 +75,10 @@ android {
         }
         release {
             applicationIdSuffix = ".fork"
+            // arm64 phones only, the other processor types more than double the size of the APK
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
