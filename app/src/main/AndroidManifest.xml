@@ -270,8 +270,8 @@
             android:name=".activities.TextSelectActivity"
             android:configChanges="orientation|keyboardHidden|screenSize"
             android:exported="false"
-            android:launchMode="singleTop"
-            android:label="@string/select_text" />
+            android:label="@string/select_text"
+            android:launchMode="singleTop" />
 
         <activity
             android:name=".activities.SetWallpaperActivity"
@@ -302,6 +302,11 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
         </activity>
+
+        <!-- ML Kit gets started by OfflineMlKit, so it can't reach Google Play Services -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            tools:node="remove" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

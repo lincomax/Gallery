@@ -34,6 +34,7 @@ import org.fossify.gallery.helpers.OcrDictionary
 import org.fossify.gallery.helpers.OcrLayout
 import org.fossify.gallery.helpers.OcrLine
 import org.fossify.gallery.helpers.OcrWord
+import org.fossify.gallery.helpers.OfflineMlKit
 import org.fossify.gallery.views.TextSelectionView
 import java.text.Normalizer
 import java.util.concurrent.ExecutionException
@@ -217,6 +218,7 @@ class TextSelectActivity : SimpleActivity() {
     }
 
     private fun recognize(bitmap: Bitmap): List<List<OcrWord>> {
+        OfflineMlKit.start(this)
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
             val blocks = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).textBlocks
