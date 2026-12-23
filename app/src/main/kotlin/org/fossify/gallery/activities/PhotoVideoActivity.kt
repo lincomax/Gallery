@@ -67,6 +67,7 @@ import org.fossify.gallery.helpers.IS_IN_RECYCLE_BIN
 import org.fossify.gallery.helpers.IS_VIEW_INTENT
 import org.fossify.gallery.helpers.MEDIUM
 import org.fossify.gallery.helpers.PATH
+import org.fossify.gallery.helpers.SavedCopyFinder
 import org.fossify.gallery.helpers.SHOW_FAVORITES
 import org.fossify.gallery.helpers.SKIP_AUTHENTICATION
 import org.fossify.gallery.helpers.TYPE_GIFS
@@ -237,6 +238,15 @@ open class PhotoVideoActivity : BaseViewerActivity(), ViewPagerFragment.Fragment
                         return
                     }
                 }
+            }
+
+            // the link belongs to another app, but the same photo can be saved on the device too
+            val savedPath = SavedCopyFinder.getPath(applicationContext, mUri!!)
+            if (savedPath != null && isFileTypeVisible(savedPath)) {
+                binding.bottomActions.root.beGone()
+                sendViewPagerIntent(savedPath)
+                finish()
+                return
             }
         }
 
