@@ -26,6 +26,7 @@ fun hasSigningVars(): Boolean {
 val baseVersionCode = project.property("VERSION_CODE").toString().toInt()
 // fork releases add their own number to the upstream version, 1.14.3 -> 1.14.3.1, 1.14.3.2...
 val forkVersion = providers.gradleProperty("FORK_VERSION").map(String::toInt).getOrElse(0)
+val forkVersionCode = baseVersionCode * 1000 + forkVersion
 val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
 val abiSplits = providers.gradleProperty("ABI_SPLITS").map(String::toBoolean).getOrElse(false)
 
@@ -41,7 +42,7 @@ android {
         minSdk = project.libs.versions.app.build.minimumSDK.get().toInt()
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
         versionName = "${project.property("VERSION_NAME")}.$forkVersion"
-        versionCode = baseVersionCode * 1000 + forkVersion
+        versionCode = forkVersionCode
     }
 
     signingConfigs {
@@ -75,10 +76,6 @@ android {
         }
         release {
             applicationIdSuffix = ".fork"
-            // arm64 phones only, the other processor types more than double the size of the APK
-            ndk {
-                abiFilters += "arm64-v8a"
-            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -162,7 +159,8 @@ if (abiSplits) {
                 val abi = output.filters.find {
                     it.filterType == FilterConfiguration.FilterType.ABI
                 }?.identifier
-                val versionCode = baseVersionCode + (abiCodes[abi] ?: 0)
+                // same number for every APK of a release, so one can be installed over another
+                val versionCode = forkVersionCode
                 val abiSuffix = abi?.let { "-$it" }.orEmpty()
                 val unsignedSuffix =
                     if (output.outputFileName.get().endsWith("-unsigned.apk")) "-unsigned" else ""

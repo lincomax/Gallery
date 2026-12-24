@@ -32,22 +32,24 @@ jobs:
           echo "UPSTREAM=$UPSTREAM" >> "$GITHUB_ENV"
           echo "FORK_VERSION=$FORK" >> "$GITHUB_ENV"
           echo "VERSION=$UPSTREAM.$FORK" >> "$GITHUB_ENV"
-      - name: Build release APK
+      - name: Build release APKs
         env:
           SIGNING_STORE_FILE: ${{ runner.temp }}/app.keystore
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
           SIGNING_KEY_ALIAS: gallery-rename
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: chmod +x gradlew && ./gradlew assembleFossRelease -PFORK_VERSION="$FORK_VERSION"
+        run: chmod +x gradlew && ./gradlew assembleFossRelease -PFORK_VERSION="$FORK_VERSION" -PABI_SPLITS=true
       - name: Publish to Releases
         env:
           GH_TOKEN: ${{ github.token }}
           NOTES: ${{ inputs.notes }}
         run: |
-          [ -n "$NOTES" ] || NOTES="Fossify Gallery $UPSTREAM with this fork's changes, for arm64 phones."
-          APK="gallery-v$VERSION-fork-arm64.apk"
-          cp app/build/outputs/apk/foss/release/*.apk "$APK"
-          gh release create "v$VERSION" "$APK" \
+          [ -n "$NOTES" ] || NOTES="Fossify Gallery $UPSTREAM with this fork's changes."
+          ARM64="gallery-v$VERSION-fork-arm64.apk"
+          UNIVERSAL="gallery-v$VERSION-fork-universal.apk"
+          cp app/build/outputs/apk/foss/release/*-foss-arm64-v8a-release.apk "$ARM64"
+          cp app/build/outputs/apk/foss/release/*-foss-release.apk "$UNIVERSAL"
+          gh release create "v$VERSION" "$ARM64" "$UNIVERSAL" \
             --target "${{ github.sha }}" \
-            --title "Gallery $VERSION (arm64)" \
+            --title "Gallery $VERSION" \
             --notes "$NOTES"
