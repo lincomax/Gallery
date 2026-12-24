@@ -2,6 +2,19 @@
 
 Changes in this fork of Fossify Gallery, newest first. Release numbers are the upstream version with the fork number added.
 
+## 1.14.3.14 - 2026-12-23
+- Photos and videos opened from another app, like a download in Messages, show in the normal viewer with all actions if they're saved on the device
+- Edit works on photos from other apps that aren't saved on the device, and saves them as a new file
+- Photos can be zoomed right away, while the full quality version is still loading
+- Change view type: folders in list view have a thumbnail size option (small, medium, large)
+- Settings: Hide from folder paths, under Thumbnails, leaves out parts you choose (like /storage/emulated/0) from paths in the folder list
+- Long paths in the folder list are shortened from the start, so the last folder stays visible
+- Shorter menu item: Stop showing hidden
+- Samsung motion videos are only looked for in photos from Samsung phones, so opening other photos takes less reading
+- Motion photo videos kept in the cache are limited to about 100 MB
+- TIFF pages are counted without reading the whole file
+- The APK is for arm64 phones only, which makes it less than half the size
+
 ## 1.14.3.13 - 2026-12-16
 - Settings: Customize appearance moved into General, and the Look & feel category is removed
 - Settings category headings and arrows are larger and vertically centered, with the arrows moved in from the screen edge
