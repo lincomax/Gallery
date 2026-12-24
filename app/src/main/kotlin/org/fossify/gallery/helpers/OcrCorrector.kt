@@ -239,31 +239,44 @@ class OcrCorrector(private val dictionary: OcrDictionary, wordsToKeep: Collectio
 
     private fun joinSplitWords(row: List<OcrWord>): List<OcrWord> {
         val result = ArrayList<OcrWord>()
-        for (word in row) {
-            val joined = result.lastOrNull()?.let { joinWords(it, word) }
-            if (joined == null) result.add(word) else result[result.lastIndex] = joined
+        var index = 0
+        while (index < row.size) {
+            // most pieces first, or Communi cat ion ends up as Communicate ion
+            var count = min(MAX_PIECES, row.size - index)
+            var joined: OcrWord? = null
+            while (count > 1 && joined == null) {
+                joined = joinWords(row.subList(index, index + count))
+                if (joined == null) count--
+            }
+            result.add(joined ?: row[index])
+            index += count
         }
         return result
     }
 
-    private fun joinWords(first: OcrWord, second: OcrWord): OcrWord? {
-        val start = FIRST_PART.matchEntire(first.text)?.groupValues ?: return null
-        val end = SECOND_PART.matchEntire(second.text)?.groupValues ?: return null
-        val letterWidth = min((first.right - first.left) / first.text.length, (second.right - second.left) / second.text.length)
-        val isClose = second.left - first.right < letterWidth * 1.2f && abs(first.centerY - second.centerY) < min(first.height, second.height) / 2
-        val isKept = start[2].lowercase() in wordsToKeep || end[1].lowercase() in wordsToKeep
-        if (!isClose || isKept || dictionary.find(start[2]) != null && dictionary.find(end[1]) != null) {
+    private fun joinWords(pieces: List<OcrWord>): OcrWord? {
+        val start = FIRST_PART.matchEntire(pieces.first().text)?.groupValues ?: return null
+        val end = SECOND_PART.matchEntire(pieces.last().text)?.groupValues ?: return null
+        val parts = listOf(start[2]) + pieces.subList(1, pieces.lastIndex).map { it.text } + end[1]
+        val isKept = parts.any { it.lowercase() in wordsToKeep }
+        if (isKept || !pieces.zipWithNext().all { isClose(it.first, it.second) } || parts.all { dictionary.find(it) != null }) {
             return null
         }
 
-        val whole = start[2] + end[1]
+        val whole = parts.joinToString("")
         if (whole.length <= OcrDictionary.MIN_LENGTH) {
             return null
         }
 
         val match = dictionary.find(whole)?.let { Match(whole, it.rarity) } ?: (if (isFixable(whole)) findWord(whole) else null) ?: return null
-        val apart = listOf(start[2], end[1]).sumOf { part -> (dictionary.find(part)?.rarity ?: min(getUnknownCost(part), findWord(part)?.cost ?: Float.MAX_VALUE)).toDouble() }
-        return if (match.cost + GAP_COST + CERTAINTY < apart) first.joinedWith(second, start[1] + match.word + end[2]) else null
+        val apart = parts.sumOf { part -> (dictionary.find(part)?.rarity ?: min(getUnknownCost(part), findWord(part)?.cost ?: Float.MAX_VALUE)).toDouble() }
+        val isLikelier = match.cost + GAP_COST * (parts.size - 1) + CERTAINTY < apart
+        return if (isLikelier) pieces.reduce { first, second -> first.joinedWith(second, start[1] + match.word + end[2]) } else null
+    }
+
+    private fun isClose(first: OcrWord, second: OcrWord): Boolean {
+        val letterWidth = min((first.right - first.left) / first.text.length, (second.right - second.left) / second.text.length)
+        return second.left - first.right < letterWidth * 1.5f && abs(first.centerY - second.centerY) < min(first.height, second.height) / 2
     }
 
     private fun matchCase(word: String, read: String): String {
@@ -342,6 +355,7 @@ class OcrCorrector(private val dictionary: OcrDictionary, wordsToKeep: Collectio
         private const val THIN_COST = 5.5f
         private const val MISSING_COST = 6.5f
         private const val GAP_COST = 4f
+        private const val MAX_PIECES = 3
         private const val CERTAINTY = 2.3f
         private const val MAX_FIX_RARITY = 16.3f
         private const val COMMON_RARITY = 11f
