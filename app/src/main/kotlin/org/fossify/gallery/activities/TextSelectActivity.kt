@@ -21,6 +21,7 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
@@ -43,6 +44,7 @@ import java.text.Normalizer
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
 import kotlin.concurrent.thread
+import kotlin.math.max
 
 /** Finds the text in a photo with ML Kit, all on the device and offline, and lets you select, copy and share it. */
 class TextSelectActivity : SimpleActivity() {
@@ -52,6 +54,10 @@ class TextSelectActivity : SimpleActivity() {
         // full resolution for phone photos, small print reads much better that way; only very large images get shrunk
         private const val MAX_SIDE = 4096
         private const val WORDS = "ocr/words_en.txt"
+
+        // ML Kit is surer than this about normal print
+        private const val SURE = 0.85
+        private const val STRETCH = 1.14f
         private val ACCENTS = Regex("\\p{Mn}+")
         private val OTHER_LETTERS = mapOf('ø' to 'o', 'Ø' to 'O', 'đ' to 'd', 'Đ' to 'D', 'ł' to 'l', 'Ł' to 'L', 'ı' to 'i', 'ß' to 'B')
 
@@ -236,21 +242,42 @@ class TextSelectActivity : SimpleActivity() {
         OfflineMlKit.start(this)
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
-            val blocks = Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0))).textBlocks
-            val tilt = OcrLayout.getTilt(blocks.flatMap { it.lines }.mapNotNull { it.cornerPoints })
-            val lines = blocks.flatMapIndexed { index, block ->
-                block.lines.map { line -> line.elements.mapNotNull { getWord(it, tilt) } }.filter { it.isNotEmpty() }.map { OcrLine(index, it) }
-            }
-            return OcrLayout.getRows(lines)
+            val blocks = read(recognizer, bitmap, 1f)
+            val certainty = getCertainty(blocks)
+            // squashed print and lines that touch read a lot better from a stretched photo, so try that too when unsure and keep the surer one
+            val stretched = if (certainty < SURE) runCatching { read(recognizer, bitmap, STRETCH) }.getOrDefault(emptyList()) else emptyList()
+            return if (getCertainty(stretched) > certainty) getRows(stretched, STRETCH) else getRows(blocks, 1f)
         } finally {
             recognizer.close()
         }
     }
 
-    private fun getWord(element: Text.Element, tilt: Double): OcrWord? {
+    // stretches the photo in height, by making it narrower as well it keeps the same number of pixels
+    private fun read(recognizer: TextRecognizer, bitmap: Bitmap, stretch: Float): List<Text.TextBlock> {
+        val photo = if (stretch == 1f) bitmap else Bitmap.createScaledBitmap(bitmap, (bitmap.width / stretch).toInt(), (bitmap.height * stretch).toInt(), true)
+        return Tasks.await(recognizer.process(InputImage.fromBitmap(photo, 0))).textBlocks
+    }
+
+    // how sure ML Kit is about the words on average, from 0 to 1
+    private fun getCertainty(blocks: List<Text.TextBlock>): Double {
+        val words = blocks.flatMap { it.lines }.flatMap { it.elements }
+        return words.sumOf { it.confidence.toDouble() * it.text.length } / max(1, words.sumOf { it.text.length })
+    }
+
+    private fun getRows(blocks: List<Text.TextBlock>, stretch: Float): List<List<OcrWord>> {
+        val tilt = OcrLayout.getTilt(blocks.flatMap { it.lines }.mapNotNull { it.cornerPoints })
+        val lines = blocks.flatMapIndexed { index, block ->
+            block.lines.map { line -> line.elements.mapNotNull { getWord(it, tilt, stretch) } }.filter { it.isNotEmpty() }.map { OcrLine(index, it) }
+        }
+        return OcrLayout.getRows(lines)
+    }
+
+    private fun getWord(element: Text.Element, tilt: Double, stretch: Float): OcrWord? {
         val box = element.boundingBox ?: return null
+        val corners = element.cornerPoints ?: return null
         val text = stripAccents(element.text).trim()
-        return if (text.isEmpty() || box.isEmpty) null else OcrLayout.levelWord(text, box, element.cornerPoints, tilt)
+        val boxInPhoto = Rect((box.left * stretch).toInt(), (box.top / stretch).toInt(), (box.right * stretch).toInt(), (box.bottom / stretch).toInt())
+        return if (text.isEmpty() || boxInPhoto.isEmpty) null else OcrLayout.levelWord(text, boxInPhoto, corners, tilt)
     }
 
     // the Latin model sometimes misreads plain letters as accented ones, like ó or Ü, so read everything as plain letters
