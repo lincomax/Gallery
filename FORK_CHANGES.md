@@ -13,7 +13,7 @@ Changes in this fork of Fossify Gallery, newest first. Release numbers are the u
 - Samsung motion videos are only looked for in photos from Samsung phones, so opening other photos takes less reading
 - Motion photo videos kept in the cache are limited to about 100 MB
 - TIFF pages are counted without reading the whole file
-- Two APKs: arm64 for most phones, at less than half the size, and universal for every processor type
+- Two APKs: arm64 for most phones and universal for every processor type
 
 ## 1.14.3.13 - 2026-12-16
 - Settings: Customize appearance moved into General, and the Look & feel category is removed
