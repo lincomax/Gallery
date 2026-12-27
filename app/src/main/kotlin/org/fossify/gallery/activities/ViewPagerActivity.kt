@@ -105,6 +105,7 @@ import org.fossify.gallery.dialogs.DeleteWithRememberDialog
 import org.fossify.gallery.dialogs.SaveAsDialog
 import org.fossify.gallery.dialogs.SlideshowDialog
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.extensions.copyFile
 import org.fossify.gallery.extensions.favoritesDB
 import org.fossify.gallery.extensions.fixDateTaken
 import org.fossify.gallery.extensions.getFavoritePaths
@@ -118,6 +119,7 @@ import org.fossify.gallery.extensions.mediaDB
 import org.fossify.gallery.extensions.movePathsInRecycleBin
 import org.fossify.gallery.extensions.openEditor
 import org.fossify.gallery.extensions.openPath
+import org.fossify.gallery.extensions.rescanPathsAndUpdateLastModified
 import org.fossify.gallery.extensions.restoreRecycleBinPath
 import org.fossify.gallery.extensions.saveRotatedImageToFile
 import org.fossify.gallery.extensions.setAs
@@ -142,6 +144,7 @@ import org.fossify.gallery.helpers.GO_TO_PREV_ITEM
 import org.fossify.gallery.helpers.HIDE_SYSTEM_UI_DELAY
 import org.fossify.gallery.helpers.IS_VIEW_INTENT
 import org.fossify.gallery.helpers.MAX_PRINT_SIDE_SIZE
+import org.fossify.gallery.helpers.MotionPhotoHelper
 import org.fossify.gallery.helpers.PATH
 import org.fossify.gallery.helpers.PORTRAIT_PATH
 import org.fossify.gallery.helpers.RECYCLE_BIN
@@ -325,6 +328,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         ViewerAction.PRINT -> medium.isImage() || medium.isRaw()
         ViewerAction.RESTORE -> medium.path.startsWith(recycleBinPath)
         ViewerAction.CHANGE_ORIENTATION -> rotationDegrees == 0
+        ViewerAction.EXPORT_VIDEO -> getCurrentPhotoFragment()?.isMotionPhoto == true && !medium.getIsInRecycleBin()
         else -> true
     }
 
@@ -441,6 +445,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
             R.id.menu_save_as -> saveImageAs()
             R.id.menu_create_shortcut -> createShortcut()
             R.id.menu_resize -> resizeImage()
+            R.id.menu_export_video -> exportMotionVideo()
             R.id.menu_settings -> launchSettings()
             R.id.menu_copy_to_clipboard -> copyImageToClipboard()
             else -> return false
@@ -1174,6 +1179,30 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun resizeImage() {
         val oldPath = getCurrentPath()
         launchResizeImageDialog(oldPath)
+    }
+
+    // saves the clip of a motion photo as a separate video, PXL_1.MP.jpg becomes PXL_1.mp4
+    private fun exportMotionVideo() {
+        val photoPath = getCurrentPath()
+        val name = photoPath.getFilenameFromPath().substringBeforeLast('.').removeSuffix(".MP")
+        SaveAsDialog(this, "${photoPath.getParentPath()}/$name.mp4", false) { newPath ->
+            toast(org.fossify.commons.R.string.saving)
+            ensureBackgroundThread {
+                val video = MotionPhotoHelper.extractVideo(applicationContext, photoPath)
+                if (video == null) {
+                    toast(org.fossify.commons.R.string.unknown_error_occurred)
+                    return@ensureBackgroundThread
+                }
+
+                // copyFile shows its own error
+                copyFile(video.absolutePath, newPath)
+                if (File(newPath).length() == video.length()) {
+                    rescanPathsAndUpdateLastModified(arrayListOf(newPath), mapOf(newPath to File(photoPath).lastModified())) {
+                        toast(org.fossify.commons.R.string.file_saved)
+                    }
+                }
+            }
+        }
     }
 
     private fun copyImageToClipboard() {

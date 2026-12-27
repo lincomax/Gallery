@@ -307,6 +307,7 @@
     <string name="date_change_failed">Could not change the date</string>
     <string name="motion_play">Play motion</string>
     <string name="motion_pause">Pause motion</string>
+    <string name="export_video">Export video</string>
     <string name="show_motion_previews">Show motion photo previews</string>
     <string name="rename_simple">Simple</string>
     <string name="rename_extension">Extension</string>

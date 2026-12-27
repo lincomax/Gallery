@@ -31,6 +31,7 @@
     <item name="menu_default_orientation" type="id" />
     <item name="menu_print" type="id" />
     <item name="menu_resize" type="id" />
+    <item name="menu_export_video" type="id" />
     <item name="menu_show_on_map" type="id" />
     <item name="menu_slideshow" type="id" />
     <item name="menu_settings" type="id" />

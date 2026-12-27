@@ -26,6 +26,7 @@ enum class ViewerAction(val key: String, val menuId: Int, val title: Int, val ic
     CHANGE_ORIENTATION("change_orientation", R.id.menu_change_orientation, R.string.change_orientation, CommonsR.drawable.ic_orientation_auto_vector, BOTTOM_ACTION_CHANGE_ORIENTATION),
     PRINT("print", R.id.menu_print, CommonsR.string.print, CommonsR.drawable.ic_print_vector, menuOnly = true),
     RESIZE("resize", R.id.menu_resize, CommonsR.string.resize, R.drawable.ic_minimize_vector, BOTTOM_ACTION_RESIZE),
+    EXPORT_VIDEO("export_video", R.id.menu_export_video, R.string.export_video, R.drawable.ic_export_video_vector),
     SHOW_ON_MAP("show_on_map", R.id.menu_show_on_map, R.string.show_on_map, CommonsR.drawable.ic_place_vector, BOTTOM_ACTION_SHOW_ON_MAP),
     SLIDESHOW("slideshow", R.id.menu_slideshow, R.string.slideshow, R.drawable.ic_slideshow_vector, BOTTOM_ACTION_SLIDESHOW),
     SETTINGS("settings", R.id.menu_settings, CommonsR.string.settings, CommonsR.drawable.ic_settings_cog_vector, menuOnly = true);
@@ -80,7 +81,13 @@ data class ViewerActionsLayout(
             val top = section("top").filter { !it.menuOnly }
             val bottom = section("bottom").filter { !it.menuOnly }
             val savedMenu = section("menu")
-            val menu = savedMenu + ViewerAction.entries.filter { it !in top && it !in bottom && it !in savedMenu }
+            // actions added since the layout was saved go to the end of the menu, but stay above Settings if that is last
+            val missing = ViewerAction.entries.filter { it !in top && it !in bottom && it !in savedMenu }
+            val menu = if (savedMenu.lastOrNull() == ViewerAction.SETTINGS) {
+                savedMenu.dropLast(1) + missing + ViewerAction.SETTINGS
+            } else {
+                savedMenu + missing
+            }
             val hidden = sections["hidden"].orEmpty().split(",").mapNotNull { ViewerAction.fromKey(it) }.filter { it.canHide }.toSet()
             return ViewerActionsLayout(top, bottom, menu, hidden).limitTop()
         }
