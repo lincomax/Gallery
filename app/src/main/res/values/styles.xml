@@ -17,12 +17,10 @@
 
     <style name="FullScreenTheme" parent="FullScreenTheme.Base" />
 
-    <!-- photo viewer menu with the same background as the dialogs, used with the system theme -->
-    <style name="ViewerPopupTheme" parent="TopPopupMenuTextYou">
-        <item name="actionOverflowMenuStyle">@style/ViewerPopupMenu</item>
-    </style>
-
-    <style name="ViewerPopupMenu" parent="TopPopupMenuYou">
-        <item name="android:popupBackground">@drawable/viewer_popup_background</item>
+    <!-- replaces the Commons style, so 3 dot menus have the same background as dialogs with the system theme -->
+    <style name="TopPopupMenuYou" parent="@style/Widget.AppCompat.ActionButton.Overflow">
+        <item name="android:popupBackground">@drawable/popup_menu_bg_you</item>
+        <item name="android:dropDownHorizontalOffset">-10dp</item>
+        <item name="android:popupElevation">@dimen/popup_menu_elevation</item>
     </style>
 </resources>
