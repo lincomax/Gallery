@@ -2,6 +2,12 @@
 
 Changes in this fork of Fossify Gallery, newest first. Release numbers are the upstream version with the fork number added.
 
+## 1.14.3.15 - 2026-12-30
+- Export video action for motion photos saves the video part as a separate file
+- Menu backgrounds match the dialogs
+- Grid thumbnails and folder covers update right after a photo is rotated or edited
+- The viewer no longer briefly shows the old version of a photo when swiping back to it after an edit
+
 ## 1.14.3.14 - 2026-12-23
 - Photos and videos opened from another app, like a download in Messages, show in the normal viewer with all actions if they're saved on the device
 - Edit works on photos from other apps that aren't saved on the device, and saves them as a new file
