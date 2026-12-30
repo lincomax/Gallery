@@ -80,6 +80,7 @@ import org.fossify.gallery.extensions.tryCopyMoveFilesTo
 import org.fossify.gallery.extensions.updateDBMediaPath
 import org.fossify.gallery.extensions.updateFavorite
 import org.fossify.gallery.extensions.updateFavoritePaths
+import org.fossify.gallery.helpers.FileRevisions
 import org.fossify.gallery.helpers.PATH
 import org.fossify.gallery.helpers.RECYCLE_BIN
 import org.fossify.gallery.helpers.ROUNDED_CORNERS_BIG
@@ -116,6 +117,7 @@ class MediaAdapter(
     private val isListViewType = viewType == VIEW_TYPE_LIST
     private var rotatedImagePaths = ArrayList<String>()
     private var currentMediaHash = media.hashCode()
+    private var shownRevision = FileRevisions.latest
     private val hasOTGConnected = activity.hasOTGConnected()
 
     private var scrollHorizontally = config.scrollHorizontally
@@ -430,6 +432,7 @@ class MediaAdapter(
                     if (fileCnt == 0) {
                         activity.runOnUiThread {
                             listener?.refreshItems()
+                            refreshChangedFiles()
                             finishActMode()
                         }
                     }
@@ -637,6 +640,21 @@ class MediaAdapter(
             notifyDataSetChanged()
             finishActMode()
         }
+    }
+
+    // redraws thumbnails of files changed since the last check
+    fun refreshChangedFiles() {
+        val latest = FileRevisions.latest
+        if (latest == shownRevision) {
+            return
+        }
+
+        media.forEachIndexed { index, item ->
+            if (item is Medium && FileRevisions.get(item.path) > shownRevision) {
+                notifyItemChanged(index)
+            }
+        }
+        shownRevision = latest
     }
 
     fun updateDisplayFilenames(displayFilenames: Boolean) {

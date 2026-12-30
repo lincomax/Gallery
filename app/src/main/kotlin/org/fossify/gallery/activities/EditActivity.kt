@@ -73,6 +73,7 @@ import org.fossify.gallery.extensions.resolveUriScheme
 import org.fossify.gallery.extensions.showContentDescriptionOnLongClick
 import org.fossify.gallery.extensions.writeBitmapToCache
 import org.fossify.gallery.extensions.writeExif
+import org.fossify.gallery.helpers.FileRevisions
 import org.fossify.gallery.helpers.ASPECT_RATIO_FOUR_THREE
 import org.fossify.gallery.helpers.ASPECT_RATIO_FREE
 import org.fossify.gallery.helpers.ASPECT_RATIO_ONE_ONE
@@ -1013,6 +1014,7 @@ class EditActivity : BaseCropActivity() {
         val paths = arrayListOf(path)
         rescanPaths(paths) {
             fixDateTaken(paths, false)
+            FileRevisions.bump(path)
             setResult(RESULT_OK, intent)
             toast(org.fossify.commons.R.string.file_saved)
             finish()

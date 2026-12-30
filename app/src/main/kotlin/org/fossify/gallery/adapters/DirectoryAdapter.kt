@@ -89,6 +89,7 @@ import org.fossify.gallery.extensions.showRecycleBinEmptyingDialog
 import org.fossify.gallery.extensions.tryCopyMoveFilesTo
 import org.fossify.gallery.extensions.isGalleryImage
 import org.fossify.gallery.extensions.isGalleryMediaFile
+import org.fossify.gallery.helpers.FileRevisions
 import org.fossify.gallery.helpers.DIRECTORY
 import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_BRACKETS
 import org.fossify.gallery.helpers.FOLDER_MEDIA_CNT_LINE
@@ -143,6 +144,7 @@ class DirectoryAdapter(
     private var cropThumbnails = config.cropThumbnails
     private var groupDirectSubfolders = config.groupDirectSubfolders
     private var currentDirectoriesHash = dirs.hashCode()
+    private var shownRevision = FileRevisions.latest
     private var lockedFolderPaths = ArrayList<String>()
     private var isDragAndDropping = false
     private var startReorderDragListener: StartReorderDragListener? = null
@@ -839,6 +841,21 @@ class DirectoryAdapter(
             notifyDataSetChanged()
             finishActMode()
         }
+    }
+
+    // redraws folder covers of files changed since the last check
+    fun refreshChangedFiles() {
+        val latest = FileRevisions.latest
+        if (latest == shownRevision) {
+            return
+        }
+
+        dirs.forEachIndexed { index, directory ->
+            if (FileRevisions.get(directory.tmb) > shownRevision) {
+                notifyItemChanged(index)
+            }
+        }
+        shownRevision = latest
     }
 
     fun updateAnimateGifs(animateGifs: Boolean) {

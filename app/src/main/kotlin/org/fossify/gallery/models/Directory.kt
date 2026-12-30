@@ -6,6 +6,7 @@ import com.bumptech.glide.signature.ObjectKey
 import org.fossify.commons.extensions.formatDate
 import org.fossify.commons.extensions.formatSize
 import org.fossify.commons.helpers.*
+import org.fossify.gallery.helpers.FileRevisions
 import org.fossify.gallery.helpers.RECYCLE_BIN
 
 @Entity(tableName = "directories", indices = [Index(value = ["path"], unique = true)])
@@ -43,5 +44,5 @@ data class Directory(
 
     fun isRecycleBin() = path == RECYCLE_BIN
 
-    fun getKey() = ObjectKey("$path-$modified")
+    fun getKey() = ObjectKey("$path-$modified-${FileRevisions.get(tmb)}")
 }

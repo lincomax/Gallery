@@ -298,6 +298,7 @@ class MainActivity : SimpleActivity(), DirectoryOperationsListener {
         mTimeFormat = getTimeFormat()
 
         refreshMenuItems()
+        getRecyclerAdapter()?.refreshChangedFiles()
 
         if (mStoredAnimateGifs != config.animateGifs) {
             getRecyclerAdapter()?.updateAnimateGifs(config.animateGifs)

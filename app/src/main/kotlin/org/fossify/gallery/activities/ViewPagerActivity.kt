@@ -933,8 +933,13 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
                     val photoFragment = getCurrentPhotoFragment() ?: return@ensureBackgroundThread
                     saveRotatedImageToFile(currPath, newPath, photoFragment.mCurrentRotationDegrees, true) {
                         toast(org.fossify.commons.R.string.file_saved)
-                        getCurrentPhotoFragment()?.mCurrentRotationDegrees = 0
-                        refreshMenuItems()
+                        runOnUiThread {
+                            getCurrentPhotoFragment()?.apply {
+                                mCurrentRotationDegrees = 0
+                                reloadIfFileChanged()
+                            }
+                            refreshMenuItems()
+                        }
                     }
                 }
             }

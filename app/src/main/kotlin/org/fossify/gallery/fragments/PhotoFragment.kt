@@ -89,6 +89,7 @@ import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.getBottomActionsHeight
 import org.fossify.gallery.extensions.isTiff
 import org.fossify.gallery.extensions.sendFakeClick
+import org.fossify.gallery.helpers.FileRevisions
 import org.fossify.gallery.helpers.ColorModeHelper
 import org.fossify.gallery.helpers.HIGH_TILE_DPI
 import org.fossify.gallery.helpers.LOW_TILE_DPI
@@ -137,6 +138,7 @@ class PhotoFragment : ViewPagerFragment() {
     private var mShouldResetImage = false
     private var mCurrentPortraitPhotoPath = ""
     private var mOriginalPath = ""
+    private var mLoadedStamp = Triple(0L, 0L, 0)
     private var mImageOrientation = -1
     private var mLoadZoomableViewHandler = Handler()
     private var mScreenWidth = 0
@@ -299,6 +301,7 @@ class PhotoFragment : ViewPagerFragment() {
         if (mIsFullscreen) {
             binding.bottomActionsDummy.beGone()
         }
+        mLoadedStamp = getFileStamp()
         loadImage()
         initExtendedDetails()
         checkIfMotionPhoto()
@@ -328,7 +331,7 @@ class PhotoFragment : ViewPagerFragment() {
             initExtendedDetails()
         }
 
-        if (mWasInit) {
+        if (mWasInit && !reloadIfFileChanged()) {
             if (config.allowZoomingImages != mStoredAllowDeepZoomableImages || config.showHighestQuality != mStoredShowHighestQuality) {
                 mIsSubsamplingVisible = false
                 binding.subsamplingView.beGone()
@@ -426,6 +429,50 @@ class PhotoFragment : ViewPagerFragment() {
                 photoFragmentVisibilityChanged(menuVisible)
             }
         }
+    }
+
+    private fun getFileStamp(): Triple<Long, Long, Int> {
+        val file = File(mMedium.path)
+        return Triple(file.lastModified(), file.length(), FileRevisions.get(mMedium.path))
+    }
+
+    // the photo can be changed by an editor or a saved rotation while its page stays loaded
+    fun reloadIfFileChanged(): Boolean {
+        if (!mWasInit || view == null) {
+            return false
+        }
+
+        val stamp = getFileStamp()
+        if (stamp.first == 0L || stamp == mLoadedStamp) {
+            return false
+        }
+
+        // changed outside of the app, make sure thumbnails get updated too
+        if (stamp.third == mLoadedStamp.third) {
+            FileRevisions.bump(mMedium.path)
+        }
+
+        mLoadedStamp = getFileStamp()
+        cancelMotion()
+        isMotionPhoto = false
+        mMotionVideo = null
+        mTiffPage = 0
+        mTiffPageCount = 1
+        binding.tiffPagesHolder.beGone()
+        mCurrentRotationDegrees = 0
+        mImageOrientation = -1
+        mLoadZoomableViewHandler.removeCallbacksAndMessages(null)
+        mShowFullQualityHandler.removeCallbacksAndMessages(null)
+        mIsSubsamplingVisible = false
+        binding.subsamplingView.recycle()
+        binding.subsamplingView.beGone()
+        binding.gesturesView.controller.resetState()
+        loadImage()
+        initExtendedDetails()
+        checkIfMotionPhoto()
+        checkTiffPages()
+        (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
+        return true
     }
 
     private fun storeStateVariables() {
@@ -1355,6 +1402,7 @@ class PhotoFragment : ViewPagerFragment() {
         }
         mMedium.path = newPath
         mMedium.name = newPath.getFilenameFromPath()
+        mLoadedStamp = getFileStamp()
         initExtendedDetails()
     }
 

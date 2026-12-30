@@ -6,6 +6,7 @@ import com.bumptech.glide.signature.ObjectKey
 import org.fossify.commons.extensions.*
 import org.fossify.commons.helpers.*
 import org.fossify.commons.models.FileDirItem
+import org.fossify.gallery.helpers.FileRevisions
 import org.fossify.gallery.helpers.*
 import java.io.File
 import java.io.Serializable
@@ -105,7 +106,7 @@ data class Medium(
             File(path).lastModified()
         }
 
-        return "$path-$lastModified-$size"
+        return "$path-$lastModified-$size-${FileRevisions.get(path)}"
     }
 
     fun getKey() = ObjectKey(getSignature())
