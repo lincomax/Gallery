@@ -716,6 +716,7 @@ fun BaseSimpleActivity.saveRotatedImageToFile(oldPath: String, newPath: String, 
                 val inputstream = getFileInputStreamSync(oldPath)
                 val bitmap = BitmapFactory.decodeStream(inputstream)
                 saveFile(tmpPath, bitmap, it as FileOutputStream, newDegrees)
+                getFileInputStreamSync(oldPath)?.let { source -> copyExifToRotatedImage(source, oldPath, tmpPath) }
             }
 
             copyFile(tmpPath, newPath)

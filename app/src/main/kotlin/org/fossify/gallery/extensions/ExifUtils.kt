@@ -3,6 +3,8 @@ package org.fossify.gallery.extensions
 import android.content.Context
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
+import org.fossify.commons.extensions.isPng
+import org.fossify.commons.extensions.isWebP
 import java.io.File
 import java.io.InputStream
 
@@ -142,6 +144,19 @@ fun ExifInterface.copyNonDimensionAttributesTo(destination: ExifInterface) {
 
     try {
         destination.saveAttributes()
+    } catch (_: Exception) {
+    }
+}
+
+// orientation is copied only from formats whose pixels are decoded without applying it
+fun copyExifToRotatedImage(source: InputStream, sourcePath: String, destinationPath: String) {
+    try {
+        val sourceExif = source.use { ExifInterface(it) }
+        val destinationExif = ExifInterface(destinationPath)
+        if ((sourcePath.isPng() || sourcePath.isWebP()) && sourceExif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) > 1) {
+            destinationExif.setAttribute(ExifInterface.TAG_ORIENTATION, sourceExif.getAttribute(ExifInterface.TAG_ORIENTATION))
+        }
+        sourceExif.copyNonDimensionAttributesTo(destinationExif)
     } catch (_: Exception) {
     }
 }
