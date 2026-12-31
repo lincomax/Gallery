@@ -24,6 +24,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import androidx.core.graphics.drawable.toBitmapOrNull
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat.Type
@@ -115,13 +116,22 @@ import org.fossify.gallery.helpers.TiffBitmapDecoder
 import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
 
 class PhotoFragment : ViewPagerFragment() {
     private val DEFAULT_DOUBLE_TAP_ZOOM = 2f
     private val ZOOMABLE_VIEW_LOAD_DELAY = 100L
     private val QUICK_VIEW_IDLE_DELAY = 60L
     private val SAME_ASPECT_RATIO_THRESHOLD = 0.01
+
+    // motion previews end at the moment the photo was taken, slowing down and fading into the photo
+    private val MOTION_PREVIEW_MAX_LENGTH_US = 750_000L
+    private val MOTION_PREVIEW_STRETCH = 1.1f
+    private val MOTION_PREVIEW_FADE_LEAD = 100L
+    private val MOTION_PREVIEW_FADE_DURATION = 400L
+    private val MOTION_PREVIEW_MIN_SLOPE = 0.1f
 
     // devices with good displays, but the rest of the hardware not good enough for them
     private val WEIRD_DEVICES = arrayListOf(
@@ -167,7 +177,20 @@ class PhotoFragment : ViewPagerFragment() {
     private var mMotionLoop = false
     private var mMotionGeneration = 0
     private var mMotionVideo: File? = null
+    private var mIsMotionPreview = false
+    private var mMotionPhotoTimestampUs = 0L
+    private var mMotionPreviewFrame: Bitmap? = null
+    private var mIsLoadingMotionPreviewFrame = false
+    private var mMotionPreviewStartedAt = 0L
+    private var mMotionPreviewTime = 0f
+    private var mMotionPreviewProgress = 0f
+    private val mMotionPreviewInterpolator = PathInterpolator(0f, 0f, 0.67f, 1f)
+    private val mMotionPreviewRunnable = Runnable { updateMotionPreview() }
     private val mMotionHoldRunnable = Runnable {
+        if (mIsMotionPreview) {
+            cancelMotion()
+        }
+
         if (mMotionPlayer == null) {
             mIsMotionHold = true
             startMotion(loop = false)
@@ -365,6 +388,7 @@ class PhotoFragment : ViewPagerFragment() {
         if (mIsFragmentVisible && isMotionOn()) {
             onMotionPhotoShown()
         }
+        prepareMotionPreview()
     }
 
     override fun onDestroyView() {
@@ -456,6 +480,8 @@ class PhotoFragment : ViewPagerFragment() {
         cancelMotion()
         isMotionPhoto = false
         mMotionVideo = null
+        mMotionPhotoTimestampUs = 0L
+        mMotionPreviewFrame = null
         mTiffPage = 0
         mTiffPageCount = 1
         binding.tiffPagesHolder.beGone()
@@ -1090,13 +1116,17 @@ class PhotoFragment : ViewPagerFragment() {
         ensureBackgroundThread {
             // copy the video out right away, so it can start as soon as the photo is shown
             val video = MotionPhotoHelper.extractVideo(context, path)
+            val timestampUs = if (video != null) MotionPhotoHelper.getPhotoTimestampUs(path) else 0L
             activity?.runOnUiThread {
                 if (video != null && isAdded && view != null) {
                     mMotionVideo = video
+                    mMotionPhotoTimestampUs = timestampUs
                     isMotionPhoto = true
                     if (mIsFragmentVisible) {
                         (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.refreshMenuItems()
                         onMotionPhotoShown()
+                    } else {
+                        prepareMotionPreview()
                     }
                 }
             }
@@ -1106,7 +1136,63 @@ class PhotoFragment : ViewPagerFragment() {
     // Motion is switched on and off with the top bar button and stays on while swiping, until the viewer is closed
     private fun isMotionOn() = (activity as? org.fossify.gallery.activities.ViewPagerActivity)?.isMotionOn == true
 
-    // with Motion on the clip loops, otherwise it plays once as a preview, then the still photo shows again
+    private fun canPreviewMotion(): Boolean {
+        return isMotionPhoto && mMotionPhotoTimestampUs >= 1000L && mCurrentRotationDegrees == 0 &&
+            !isMotionOn() && context?.config?.showMotionPreviews == true
+    }
+
+    private fun getMotionPreviewStartUs() = (mMotionPhotoTimestampUs - MOTION_PREVIEW_MAX_LENGTH_US).coerceAtLeast(0L)
+
+    /** Covers a photo that isn't on the screen yet with the first frame of its preview, so swiping to it goes right into the clip. */
+    fun prepareMotionPreview() {
+        if (!::binding.isInitialized || view == null || mIsFragmentVisible || mMotionPlayer != null) {
+            return
+        }
+
+        if (!canPreviewMotion()) {
+            hideMotionVideo()
+            return
+        }
+
+        val frame = mMotionPreviewFrame
+        if (frame != null) {
+            binding.motionPreviewFrame.setImageBitmap(frame)
+            binding.motionPreviewFrame.beVisible()
+            binding.motionVideoHolder.apply {
+                animate().cancel()
+                setBackgroundColor(getViewerBackgroundColor())
+                alpha = 1f
+                beVisible()
+            }
+            return
+        }
+
+        val video = mMotionVideo ?: return
+        if (mIsLoadingMotionPreviewFrame) {
+            return
+        }
+
+        mIsLoadingMotionPreviewFrame = true
+        val startUs = getMotionPreviewStartUs()
+        ensureBackgroundThread {
+            val newFrame = MotionPhotoHelper.getVideoFrame(video, startUs)
+            mMotionHandler.post {
+                mIsLoadingMotionPreviewFrame = false
+                // skip if the file was changed in the meantime
+                if (newFrame != null && video == mMotionVideo && isAdded) {
+                    mMotionPreviewFrame = newFrame
+                    prepareMotionPreview()
+                }
+            }
+        }
+    }
+
+    private fun getViewerBackgroundColor(): Int {
+        val context = requireContext()
+        return if (context.config.blackBackground) Color.BLACK else context.getProperBackgroundColor()
+    }
+
+    // with Motion on the clip loops, otherwise its last moments before the photo was taken play once as a preview
     private fun onMotionPhotoShown() {
         if (!isMotionPhoto || !mIsFragmentVisible || mMotionPlayer != null) {
             return
@@ -1114,8 +1200,10 @@ class PhotoFragment : ViewPagerFragment() {
 
         if (isMotionOn()) {
             startMotion(loop = true)
-        } else if (context?.config?.showMotionPreviews == true) {
-            startMotion(loop = false)
+        } else if (canPreviewMotion()) {
+            startMotion(loop = false, preview = true)
+        } else {
+            hideMotionVideo()
         }
     }
 
@@ -1126,9 +1214,13 @@ class PhotoFragment : ViewPagerFragment() {
         }
 
         if (isOn) {
+            if (mIsMotionPreview) {
+                cancelMotion()
+            }
+
             val player = mMotionPlayer
             if (player != null) {
-                // a preview is already playing, just keep it going
+                // the clip is already playing, just keep it going
                 mIsMotionHold = false
                 mMotionLoop = true
                 player.repeatMode = Player.REPEAT_MODE_ONE
@@ -1149,7 +1241,7 @@ class PhotoFragment : ViewPagerFragment() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 mMotionHandler.removeCallbacks(mMotionHoldRunnable)
-                if (mMotionPlayer == null && !isMotionOn()) {
+                if ((mMotionPlayer == null || mIsMotionPreview) && !isMotionOn()) {
                     mMotionHoldX = event.x
                     mMotionHoldY = event.y
                     mMotionHandler.postDelayed(mMotionHoldRunnable, ViewConfiguration.getLongPressTimeout().toLong())
@@ -1183,14 +1275,16 @@ class PhotoFragment : ViewPagerFragment() {
         mIsMotionHold = false
         mMotionGeneration++
         stopMotionVideo(false)
+        hideMotionVideo()
     }
 
-    private fun startMotion(loop: Boolean) {
+    private fun startMotion(loop: Boolean, preview: Boolean = false) {
         if (mMotionPlayer != null) {
             return
         }
 
         mMotionLoop = loop
+        mIsMotionPreview = preview
         val generation = ++mMotionGeneration
         val readyVideo = mMotionVideo
         if (readyVideo?.exists() == true && isAdded && view != null && mIsFragmentVisible) {
@@ -1206,15 +1300,25 @@ class PhotoFragment : ViewPagerFragment() {
                 // skip if the photo was swiped away or the request was cancelled in the meantime
                 if (video != null && generation == mMotionGeneration && isAdded && view != null && mIsFragmentVisible && mMotionPlayer == null) {
                     startMotionVideo(video)
+                } else if (video == null && generation == mMotionGeneration) {
+                    hideMotionVideo()
                 }
             }
         }
     }
 
     private fun startMotionVideo(video: File) {
+        val isPreview = mIsMotionPreview
+        val previewStartUs = getMotionPreviewStartUs()
+        if (!isPreview) {
+            binding.motionPreviewFrame.beGone()
+        }
+
         binding.motionVideoHolder.apply {
             animate().cancel()
-            alpha = 0f
+            // the first frame of the preview can already be shown
+            alpha = if (isPreview && isVisible() && binding.motionPreviewFrame.isVisible()) 1f else 0f
+            setBackgroundColor(if (isPreview) getViewerBackgroundColor() else Color.TRANSPARENT)
             beVisible()
         }
 
@@ -1232,11 +1336,16 @@ class PhotoFragment : ViewPagerFragment() {
                 }
 
                 override fun onRenderedFirstFrame() {
-                    binding.motionVideoHolder.animate().alpha(1f).setDuration(150).start()
+                    if (isPreview) {
+                        startMotionPreviewTimer()
+                    } else {
+                        binding.motionVideoHolder.animate().alpha(1f).setDuration(150).start()
+                    }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED) {
+                    // a preview stays on its last frame until it's faded out
+                    if (playbackState == Player.STATE_ENDED && !isPreview) {
                         stopMotionVideo()
                     }
                 }
@@ -1245,10 +1354,73 @@ class PhotoFragment : ViewPagerFragment() {
                     stopMotionVideo()
                 }
             })
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(video)))
+            val mediaItem = MediaItem.Builder().setUri(Uri.fromFile(video))
+            if (isPreview) {
+                mediaItem.setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(previewStartUs / 1000L)
+                        .setEndPositionMs(mMotionPhotoTimestampUs / 1000L + 1L)
+                        .build()
+                )
+            }
+            setMediaItem(mediaItem.build())
             prepare()
             playWhenReady = true
         }
+    }
+
+    private fun startMotionPreviewTimer() {
+        binding.motionVideoHolder.alpha = 1f
+        binding.motionPreviewFrame.beGone()
+        mMotionPreviewStartedAt = SystemClock.uptimeMillis()
+        mMotionPreviewTime = 0f
+        mMotionPreviewProgress = 0f
+        binding.motionVideoHolder.removeCallbacks(mMotionPreviewRunnable)
+        binding.motionVideoHolder.postOnAnimation(mMotionPreviewRunnable)
+    }
+
+    // starts a bit faster than normal, almost stops at the moment the photo was taken and fades into the photo meanwhile
+    private fun updateMotionPreview() {
+        val player = mMotionPlayer ?: return
+        if (!mIsMotionPreview) {
+            return
+        }
+
+        val elapsed = SystemClock.uptimeMillis() - mMotionPreviewStartedAt
+        val length = (mMotionPhotoTimestampUs - getMotionPreviewStartUs()) / 1000L
+        val time = (elapsed / (length * MOTION_PREVIEW_STRETCH)).coerceAtMost(1f)
+        if (time > mMotionPreviewTime) {
+            val progress = mMotionPreviewInterpolator.getInterpolation(time)
+            val slope = (progress - mMotionPreviewProgress) / (time - mMotionPreviewTime)
+            mMotionPreviewTime = time
+            mMotionPreviewProgress = progress
+            if (slope >= MOTION_PREVIEW_MIN_SLOPE) {
+                player.setPlaybackSpeed(slope / MOTION_PREVIEW_STRETCH)
+            }
+        }
+
+        val fadeStart = (length - MOTION_PREVIEW_FADE_LEAD).coerceAtLeast(0L)
+        val fade = ((elapsed - fadeStart) / MOTION_PREVIEW_FADE_DURATION.toFloat()).coerceIn(0f, 1f)
+        if (fade == 1f) {
+            stopMotionVideo(false)
+            return
+        }
+
+        binding.motionVideoHolder.alpha = ((1 + cos(fade * PI)) / 2).toFloat()
+        binding.motionVideoHolder.postOnAnimation(mMotionPreviewRunnable)
+    }
+
+    private fun hideMotionVideo() {
+        if (!::binding.isInitialized) {
+            return
+        }
+
+        binding.motionVideoHolder.apply {
+            removeCallbacks(mMotionPreviewRunnable)
+            animate().cancel()
+            beGone()
+        }
+        binding.motionPreviewFrame.beGone()
     }
 
     private fun setMotionVideoSize(videoSize: VideoSize) {
@@ -1276,12 +1448,14 @@ class PhotoFragment : ViewPagerFragment() {
     private fun stopMotionVideo(withAnimation: Boolean = true) {
         val player = mMotionPlayer ?: return
         mMotionPlayer = null
+        mIsMotionPreview = false
         player.release()
 
         if (!::binding.isInitialized) {
             return
         }
 
+        binding.motionPreviewFrame.beGone()
         binding.motionVideoHolder.apply {
             animate().cancel()
             if (withAnimation && isAdded) {

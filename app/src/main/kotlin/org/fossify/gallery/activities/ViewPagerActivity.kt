@@ -989,6 +989,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun toggleMotion() {
         isMotionOn = !isMotionOn
         getCurrentPhotoFragment()?.motionToggled(isMotionOn)
+        (binding.viewPager.adapter as? MyPagerAdapter)?.updateMotionPreviews()
         refreshMenuItems()
     }
 
@@ -1603,6 +1604,10 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     override fun onPageScrollStateChanged(state: Int) {
         if (state == ViewPager.SCROLL_STATE_IDLE && getCurrentMedium() != null) {
             checkOrientation()
+        }
+
+        if (state == ViewPager.SCROLL_STATE_IDLE) {
+            (binding.viewPager.adapter as? MyPagerAdapter)?.updateMotionPreviews()
         }
     }
 

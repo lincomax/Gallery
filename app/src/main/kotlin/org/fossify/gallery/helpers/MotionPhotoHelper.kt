@@ -1,6 +1,8 @@
 package org.fossify.gallery.helpers
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -44,6 +46,42 @@ object MotionPhotoHelper {
             -1L
         } catch (e: OutOfMemoryError) {
             -1L
+        }
+    }
+
+    /** Returns the moment in the embedded video when the photo was taken, or 0 if the file doesn't say. */
+    fun getPhotoTimestampUs(path: String): Long {
+        return try {
+            RandomAccessFile(File(path), "r").use { file ->
+                val head = ByteArray(minOf(file.length(), XMP_SCAN_BYTES.toLong()).toInt())
+                file.readFully(head)
+                parsePhotoTimestampUs(String(head, Charsets.ISO_8859_1))
+            }
+        } catch (e: Exception) {
+            0L
+        }
+    }
+
+    private fun parsePhotoTimestampUs(xmp: String): Long {
+        val name = "G?Camera:(?:MotionPhoto|MicroVideo)PresentationTimestampUs"
+        val match = Regex("""$name\s*=\s*["'](-?\d+)["']|<$name>\s*(-?\d+)\s*<""").find(xmp) ?: return 0L
+        return match.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    }
+
+    fun getVideoFrame(video: File, timeUs: Long): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(video.path)
+            retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+        } catch (e: Exception) {
+            null
+        } catch (e: OutOfMemoryError) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (ignored: Exception) {
+            }
         }
     }
 
