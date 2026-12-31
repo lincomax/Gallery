@@ -2,6 +2,11 @@
 
 Changes in this fork of Fossify Gallery, newest first. Release numbers are the upstream version with the fork number added.
 
+## 1.14.3.16 - 2026-12-31
+- Motion photo previews work like in Google Photos: only the last 0.75 seconds before the photo was taken play, slowing down and fading into the photo
+- Swiping to a motion photo shows the start of its preview right away instead of the photo first
+- Photos that don't store the moment they were taken no longer play a preview
+
 ## 1.14.3.15 - 2026-12-30
 - Export video action for motion photos saves the video part as a separate file
 - Menu backgrounds match the dialogs
