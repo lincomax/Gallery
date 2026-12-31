@@ -104,6 +104,8 @@ import org.fossify.gallery.dialogs.EditablePropertiesDialog
 import org.fossify.gallery.dialogs.DeleteWithRememberDialog
 import org.fossify.gallery.dialogs.SaveAsDialog
 import org.fossify.gallery.dialogs.SlideshowDialog
+import org.fossify.gallery.extensions.canOverwriteWithRotatedImage
+import org.fossify.gallery.extensions.canStoreRotatedImage
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.copyFile
 import org.fossify.gallery.extensions.favoritesDB
@@ -921,7 +923,9 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
 
     private fun saveImageAs() {
         val currPath = getCurrentPath()
-        SaveAsDialog(this, currPath, false) {
+        val canOverwrite = currPath.canOverwriteWithRotatedImage()
+        val suggestedPath = if (currPath.canStoreRotatedImage()) currPath else "${currPath.substringBeforeLast('.')}.jpg"
+        SaveAsDialog(this, suggestedPath, !canOverwrite) {
             val newPath = it
             handleSAFDialog(it) {
                 if (!it) {

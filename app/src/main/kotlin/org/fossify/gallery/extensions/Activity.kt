@@ -686,6 +686,13 @@ fun AppCompatActivity.fixDateTaken(
 }
 
 fun BaseSimpleActivity.saveRotatedImageToFile(oldPath: String, newPath: String, degrees: Int, showToasts: Boolean, callback: () -> Unit) {
+    if (!newPath.canStoreRotatedImage() || (oldPath == newPath && !oldPath.canOverwriteWithRotatedImage())) {
+        if (showToasts) {
+            toast(R.string.rotate_overwrite_not_supported)
+        }
+        return
+    }
+
     var newDegrees = degrees
     if (newDegrees < 0) {
         newDegrees += 360

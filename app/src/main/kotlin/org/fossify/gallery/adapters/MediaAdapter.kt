@@ -58,6 +58,7 @@ import org.fossify.gallery.databinding.VideoItemListBinding
 import org.fossify.gallery.dialogs.EditablePropertiesDialog
 import org.fossify.gallery.dialogs.DeleteWithRememberDialog
 import org.fossify.gallery.dialogs.MultiRenameDialog
+import org.fossify.gallery.extensions.canOverwriteWithRotatedImage
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.fixDateTaken
 import org.fossify.gallery.extensions.getShortcutImage
@@ -421,11 +422,12 @@ class MediaAdapter(
     }
 
     private fun handleRotate(paths: List<String>, degrees: Int) {
-        var fileCnt = paths.size
         rotatedImagePaths.clear()
-        activity.toast(org.fossify.commons.R.string.saving)
         ensureBackgroundThread {
-            paths.forEach {
+            val rotatablePaths = paths.filter { it.canOverwriteWithRotatedImage() }
+            var fileCnt = rotatablePaths.size
+            activity.toast(if (fileCnt > 0 && fileCnt == paths.size) org.fossify.commons.R.string.saving else R.string.rotate_overwrite_not_supported)
+            rotatablePaths.forEach {
                 rotatedImagePaths.add(it)
                 activity.saveRotatedImageToFile(it, it, degrees, true) {
                     fileCnt--
