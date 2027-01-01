@@ -69,9 +69,7 @@ import org.fossify.commons.extensions.isAStorageRootFolder
 import org.fossify.commons.extensions.isExternalStorageManager
 import org.fossify.commons.extensions.isGif
 import org.fossify.commons.extensions.isInDownloadDir
-import org.fossify.commons.extensions.isJpg
 import org.fossify.commons.extensions.isMediaFile
-import org.fossify.commons.extensions.isPng
 import org.fossify.commons.extensions.isPortrait
 import org.fossify.commons.extensions.isRawFast
 import org.fossify.commons.extensions.isRestrictedWithSAFSdk30
@@ -930,8 +928,7 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
         val currPath = getCurrentPath()
         val canOverwrite = currPath.canOverwriteWithRotatedImage()
         // rotating these loses no quality, so save over the original without asking
-        val canSaveDirectly = canOverwrite && (currPath.isJpg() || currPath.isPng())
-        if (canSaveDirectly && (!isRestrictedWithSAFSdk30(currPath.getParentPath()) || isInDownloadDir(currPath.getParentPath()))) {
+        if (canOverwrite && (!isRestrictedWithSAFSdk30(currPath.getParentPath()) || isInDownloadDir(currPath.getParentPath()))) {
             ensureWritablePath(targetPath = currPath, confirmOverwrite = false) {
                 saveRotatedImage(currPath, currPath)
             }

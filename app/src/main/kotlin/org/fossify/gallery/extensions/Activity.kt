@@ -931,7 +931,9 @@ fun saveFile(path: String, bitmap: Bitmap, out: FileOutputStream, degrees: Int) 
     val matrix = Matrix()
     matrix.postRotate(degrees.toFloat())
     val bmp = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    bmp.compress(path.getCompressionFormat(), 90, out)
+    // WebP at 100 is lossless on Android 10+
+    val quality = if (path.isWebP()) 100 else 90
+    bmp.compress(path.getCompressionFormat(), quality, out)
 }
 
 fun Activity.getShortcutImage(tmb: String, drawable: Drawable, callback: () -> Unit) {
