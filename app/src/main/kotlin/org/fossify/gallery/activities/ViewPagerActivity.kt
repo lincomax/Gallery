@@ -68,9 +68,13 @@ import org.fossify.commons.extensions.internalStoragePath
 import org.fossify.commons.extensions.isAStorageRootFolder
 import org.fossify.commons.extensions.isExternalStorageManager
 import org.fossify.commons.extensions.isGif
+import org.fossify.commons.extensions.isInDownloadDir
+import org.fossify.commons.extensions.isJpg
 import org.fossify.commons.extensions.isMediaFile
+import org.fossify.commons.extensions.isPng
 import org.fossify.commons.extensions.isPortrait
 import org.fossify.commons.extensions.isRawFast
+import org.fossify.commons.extensions.isRestrictedWithSAFSdk30
 import org.fossify.commons.extensions.isSvg
 import org.fossify.commons.extensions.isVideoFast
 import org.fossify.commons.extensions.needsStupidWritePermissions
@@ -108,6 +112,7 @@ import org.fossify.gallery.extensions.canOverwriteWithRotatedImage
 import org.fossify.gallery.extensions.canStoreRotatedImage
 import org.fossify.gallery.extensions.config
 import org.fossify.gallery.extensions.copyFile
+import org.fossify.gallery.extensions.ensureWritablePath
 import org.fossify.gallery.extensions.favoritesDB
 import org.fossify.gallery.extensions.fixDateTaken
 import org.fossify.gallery.extensions.getFavoritePaths
@@ -924,26 +929,38 @@ class ViewPagerActivity : BaseViewerActivity(), ViewPager.OnPageChangeListener, 
     private fun saveImageAs() {
         val currPath = getCurrentPath()
         val canOverwrite = currPath.canOverwriteWithRotatedImage()
+        // rotating these loses no quality, so save over the original without asking
+        val canSaveDirectly = canOverwrite && (currPath.isJpg() || currPath.isPng())
+        if (canSaveDirectly && (!isRestrictedWithSAFSdk30(currPath.getParentPath()) || isInDownloadDir(currPath.getParentPath()))) {
+            ensureWritablePath(targetPath = currPath, confirmOverwrite = false) {
+                saveRotatedImage(currPath, currPath)
+            }
+            return
+        }
+
         val suggestedPath = if (currPath.canStoreRotatedImage()) currPath else "${currPath.substringBeforeLast('.')}.jpg"
         SaveAsDialog(this, suggestedPath, !canOverwrite) {
-            val newPath = it
-            handleSAFDialog(it) {
-                if (!it) {
-                    return@handleSAFDialog
-                }
+            saveRotatedImage(currPath, it)
+        }
+    }
 
-                toast(org.fossify.commons.R.string.saving)
-                ensureBackgroundThread {
-                    val photoFragment = getCurrentPhotoFragment() ?: return@ensureBackgroundThread
-                    saveRotatedImageToFile(currPath, newPath, photoFragment.mCurrentRotationDegrees, true) {
-                        toast(org.fossify.commons.R.string.file_saved)
-                        runOnUiThread {
-                            getCurrentPhotoFragment()?.apply {
-                                mCurrentRotationDegrees = 0
-                                reloadIfFileChanged()
-                            }
-                            refreshMenuItems()
+    private fun saveRotatedImage(currPath: String, newPath: String) {
+        handleSAFDialog(newPath) {
+            if (!it) {
+                return@handleSAFDialog
+            }
+
+            toast(org.fossify.commons.R.string.saving)
+            ensureBackgroundThread {
+                val photoFragment = getCurrentPhotoFragment() ?: return@ensureBackgroundThread
+                saveRotatedImageToFile(currPath, newPath, photoFragment.mCurrentRotationDegrees, true) {
+                    toast(org.fossify.commons.R.string.file_saved)
+                    runOnUiThread {
+                        getCurrentPhotoFragment()?.apply {
+                            mCurrentRotationDegrees = 0
+                            reloadIfFileChanged()
                         }
+                        refreshMenuItems()
                     }
                 }
             }
