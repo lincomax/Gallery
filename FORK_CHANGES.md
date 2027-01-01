@@ -2,6 +2,12 @@
 
 Changes in this fork of Fossify Gallery, newest first. Release numbers are the upstream version with the fork number added.
 
+## 1.14.3.17 - 2026-12-31
+- Rotating a JPG, PNG or WebP photo in the viewer saves over the original right away, without the Save as box or an overwrite question
+- Rotated WebP photos are saved without losing quality, files can get larger
+- Rotated PNG and WebP photos keep their date taken, location and camera info
+- Rotate no longer damages HEIC, AVIF, TIFF, BMP and animated PNG or WebP files: the viewer saves a rotated copy under a new name, and the grid skips them
+
 ## 1.14.3.16 - 2026-12-31
 - Motion photo previews work like in Google Photos: only the last 0.75 seconds before the photo was taken play, slowing down and fading into the photo
 - Swiping to a motion photo shows the start of its preview right away instead of the photo first
