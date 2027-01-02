@@ -3,6 +3,6 @@
     android:layout_width="0dp"
     android:layout_height="@dimen/list_touch_target_min"
     android:layout_weight="1"
-    android:background="?attr/selectableItemBackgroundBorderless"
+    android:background="@drawable/viewer_bottom_action_ripple"
     android:padding="@dimen/normal_margin"
     android:scaleType="centerInside" />
