@@ -66,6 +66,7 @@ class SvgSoftwareLayerSetter : RequestListener<PictureDrawable> {
 
             var weightedLuminance = 0.0
             var totalAlpha = 0.0
+            var brightAlpha = 0.0
             for (pixel in pixels) {
                 val alpha = Color.alpha(pixel) / 255.0
                 if (alpha == 0.0) {
@@ -75,9 +76,15 @@ class SvgSoftwareLayerSetter : RequestListener<PictureDrawable> {
                 val luminance = (0.2126 * Color.red(pixel) + 0.7152 * Color.green(pixel) + 0.0722 * Color.blue(pixel)) / 255.0
                 weightedLuminance += luminance * alpha
                 totalAlpha += alpha
+                if (luminance >= DARK_THRESHOLD) {
+                    brightAlpha += alpha
+                }
             }
 
-            totalAlpha > 0 && weightedLuminance / totalAlpha < DARK_THRESHOLD
+            // dark icons with a bright logo or text are still visible on black
+            totalAlpha > 0
+                && weightedLuminance / totalAlpha < DARK_THRESHOLD
+                && brightAlpha / totalAlpha < MAX_BRIGHT_SHARE
         } catch (e: Exception) {
             false
         }
@@ -86,5 +93,6 @@ class SvgSoftwareLayerSetter : RequestListener<PictureDrawable> {
     companion object {
         private const val SAMPLE_SIZE = 64
         private const val DARK_THRESHOLD = 0.25
+        private const val MAX_BRIGHT_SHARE = 0.03
     }
 }
